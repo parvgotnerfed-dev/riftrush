@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#171e28">
+<meta name="description" content="RiftRush is a fast first-person arena shooter. Fight bots or bring friends into a private room.">
+<title>RiftRush · Arena FPS</title>
+<link rel="icon" href="mark.svg"><link rel="preload" as="image" href="skyline.webp">
+<link rel="preload" as="font" href="display.woff2" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world"></canvas><canvas id="hud"></canvas>
+<main id="home"><div id="embers"></div><header><button id="profile" data-do="profile"></button><nav id="tools"></nav></header>
+<section id="title">
+<div class="eyebrow"><i></i> ARENA FPS <span></span></div>
+<h1>RIFT<b>RUSH</b></h1>
+<div id="buttons"></div>
+</section>
+<footer><button data-do="music" id="music"></button><span class="edition">RIFTRUSH &nbsp; // &nbsp; 1.0</span></footer>
+</main>
+<div id="touch"></div>
+<button id="pause" data-do="pause" aria-label="Match menu"></button>
+<section id="sheet" hidden></section><div id="toast" role="status"></div>
+<noscript>Enable JavaScript to play RiftRush.</noscript>
+<script src="peer.js" defer></script><script type="module" src="main.mjs"></script>
+</body></html>

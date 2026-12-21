@@ -1,0 +1,246 @@
+import {dt,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs'
+const random=Math.random, pick=a=>a[Math.floor(random()*a.length)]
+const botNames=['Juno','Knox','Mako','Silva','Kite','Rei','Dune','Rook','Echo','Kuro','Nyx','Atlas']
+const graphs=[]
+function graph(world){
+ if(graphs[world.id])return graphs[world.id]
+ let nodes=[]
+ for(let a of world.blocks)for(let x of [a.l-.68,a.r+.68])for(let z of [a.b-.68,a.t+.68]){
+  if(Math.abs(x)<world.radius-.5&&Math.abs(z)<world.radius-.5&&!world.blocks.some(b=>inside(b,x,z,.5)))nodes.push({x,z,y:-.95})
+ }
+ let cost=nodes.map(a=>nodes.map(b=>sight(world,a,b,.46)?dist(a,b):Infinity)),next=nodes.map(()=>nodes.map((_,i)=>i))
+ for(let k=0;k<nodes.length;k++)for(let i=0;i<nodes.length;i++)for(let j=0;j<nodes.length;j++){
+  let via=cost[i][k]+cost[k][j]
+  if(via<cost[i][j]){cost[i][j]=via;next[i][j]=next[i][k]}
+ }
+ function direct(a,b){return sight(world,{...a,y:-.95},{...b,y:-.95},.4)}
+ function closest(a){
+  let best=Infinity,m=-1
+  nodes.forEach((n,i)=>{let d=dist(a,n);if(d<best&&direct(a,n)){m=i;best=d}})
+  return m
+ }
+ return graphs[world.id]=(a,b)=>{
+  if(direct(a,b))return b
+  let i=closest(a),j=closest(b)
+  if(i<0||j<0)return b
+  for(let n=0;n<10&&i!==j&&direct(a,nodes[next[i][j]]);n++)i=next[i][j]
+  return nodes[i]
+ }
+}
+export function start(config,roster){
+ const world=arena(config.map),team=config.mode===1||config.mode===2
+ const game={world,config,team,tick:-180,goal:targets[config.mode][config.length],limit:[150,240,360][config.length]*60,
+  score:[0,0],zone:0,owner:-1,players:[],events:[],bombs:[],kits:world.pads.map(()=>0),over:false,winner:-1,
+  nav:graph(world),brains:new Map(),history:[]}
+ let n=Math.min(8,Math.max(roster.length,config.size))
+ for(let j=0;j<n;j++){
+  let human=roster[j],kit=human?.kit??[0,1,2,0,3,1,0,2][j]
+  let p={id:human?.id??(10000+j),name:human?.name??botNames[j],bot:!human,team:team?j%2:j,
+   kit,optic:human?.optic??0,skin:human?.skin??j%6,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
+  spawn(game,p);game.players.push(p)
+ }
+ return game
+}
+function spawn(g,p){
+ let best=-Infinity,loc
+ for(let [x,z] of g.world.spawns){
+  let m={x,z,y:0},score=100
+  for(let q of g.players)if(q.hp>0&&q.id!==p.id){
+   let enemy=q.team!==p.team
+   score=Math.min(score,dist(m,q)+(enemy?(sight(g.world,m,q)?-9:0):14))
+  }
+  score+=random()*5
+  if(g.team&&Math.sign(z)!==(p.team?-1:1))score-=g.tick<0?150:12
+  if(score>best){loc=m;best=score}
+ }
+ let w=g.config.mode===3?ladder[p.k%13]:p.kit
+ Object.assign(p,loc,{yaw:Math.atan2(-loc.x,loc.z),pitch:0,vx:0,vy:0,vz:0,ground:true,aim:false,hp:100,
+  weapon:w,mag:guns[w].mag,reserve:guns[4].mag,life:p.life+1,shield:g.tick<0?.65:1.6,
+  dash:0,burst:0,cool:0,reload:0,grenade:0,boost:0,med:1,drink:1,use:0,item:0,rounds:0,dead:0,killer:-1,last:-1000,fired:-1000,heat:0,regen:0})
+ g.brains.set(p.id,{think:0,goal:null,side:1,switch:0,target:-1,react:0,err:0,vertical:0})
+}
+function think(g,p){
+ let b=g.brains.get(p.id),i=empty(),diff=g.config.diff
+ let enemies=g.players.filter(q=>q.hp>0&&q.team!==p.team).sort((a,c)=>dist(p,a)-dist(p,c))
+ let target=enemies.find(q=>q.id===b.target)
+ if(--b.think<=0||!target&&b.target>=0){
+  b.think=5+Math.floor(random()*4)
+  target=enemies.find(q=>!q.shield&&sight(g.world,p,q))
+  if(b.target!==target?.id)b.react=g.tick+[36,23,11][diff]+random()*9
+  b.target=target?.id??-1
+  let jitter=[.078,.041,.021][diff]
+  b.err=(random()*2-1)*jitter;b.vertical=(random()*2-1)*jitter*.7
+  let dest=enemies[0]||{x:0,z:0}
+  if(g.config.mode===2&&(p.id%3||g.owner!==p.team)){
+   let [x,z]=g.world.zones[g.zone];dest={x,z}
+  }
+  if(p.hp<37){
+   let med=g.world.pads.map(([x,z],k)=>({x,z,k})).filter(o=>!g.kits[o.k]&&dist(o,p)<14).sort((a,c)=>dist(p,a)-dist(p,c))[0]
+   if(med)dest=med
+  }
+  b.goal=g.nav(p,dest)
+  if(hypot(p.vx,p.vz)<.4&&dist(p,dest)>3&&random()<.45)i.act|=2
+ }
+ if(--b.switch<=0){b.switch=28+random()*48;b.side=random()<.5?-1:1}
+ let goal=b.goal||p,dx=goal.x-p.x,dz=goal.z-p.z
+ if(!target&&diff&&p.drink&&random()<.004)i.act|=64
+ let yaw=Math.atan2(dx,-dz),pitch=0,speed=[.64,.85,1][diff]
+ if(target){
+  let d=dist(p,target)
+  yaw=Math.atan2(target.x-p.x,p.z-target.z)+b.err
+  pitch=Math.atan2(target.y-p.y-[.54,.36,.16][diff],Math.max(.1,d))+b.vertical
+  i.fire=g.tick>b.react&&Math.abs(angle(yaw-p.yaw))<.13&&random()<[.24,.55,.93][diff]
+  i.aim=d>13&&p.weapon!==2
+  if(g.config.mode!==2||g.owner===p.team&&d<7){
+   let approach=clamp((d-(p.weapon===2?3:p.weapon===3?16:9))*.26,-.68,1)
+   dx=sin(yaw)*approach+cos(yaw)*b.side*.74;dz=-cos(yaw)*approach+sin(yaw)*b.side*.74
+  }
+  if(diff&&p.hp<43&&p.med&&!p.use&&random()<.015)i.act|=32
+  if(diff&&d>7&&d<18&&random()<.002*diff&&!p.grenade)i.act|=16
+  if(diff&&p.hp<64&&random()<.009*diff&&!p.dash)i.act|=1
+ }else if(p.mag<guns[p.weapon].mag*.48)i.act|=4
+ let turn=[.071,.108,.19][diff]
+ i.yaw=p.yaw+clamp(angle(yaw-p.yaw),-turn,turn);i.pitch=p.pitch+(pitch-p.pitch)*.25
+ let f=speed/Math.max(1,hypot(dx,dz))
+ i.x=(dx*cos(i.yaw)+dz*sin(i.yaw))*f;i.z=(dx*sin(i.yaw)-dz*cos(i.yaw))*f
+ return i
+}
+function hurt(g,p,q,n,head,weapon){
+ if(!q||q.hp<=0||q.shield>0||p.team===q.team||g.over)return
+ let value=Math.min(q.hp,Math.round(n))
+ q.hp-=value;q.last=g.tick;p.damage+=value;p.hits++
+ g.events.push(['hit',p.id,q.id,value,head,q.hp])
+ if(q.hp)return
+ p.k++;p.streak++;p.best=Math.max(p.best,p.streak);if(head)p.heads++
+ q.streak=0;q.d++;q.dead=2.65;q.killer=p.id
+ if(g.config.mode===1)g.score[p.team]++
+ if(g.config.mode===3){p.rounds=0;p.weapon=ladder[p.k%13];p.mag=guns[p.weapon].mag;p.reload=0;p.cool=.29;p.heat=0}
+ g.events.push(['kill',p.id,q.id,weapon,head,p.streak])
+ if((!g.team&&p.k>=g.goal)||(g.config.mode===1&&g.score[p.team]>=g.goal)){
+  g.over=true;g.winner=g.team?p.team:p.id
+ }
+}
+function shoot(g,p,i){
+ let w=p.weapon,a=guns[w],spread=a.spread*(i.aim?(family[w]===3?.04:family[w]===2?.81:.43):1)*(1+p.heat*.9+(!p.ground?.6:0))
+ let rewind=Math.min(12,Math.max(0,i.rewind||0))
+ let past=g.history[g.history.length-1-rewind]||g.players
+ let impacts=[],damage=new Map()
+ p.mag--;p.cool+=a.rate;p.shield=0;p.fired=g.tick;p.shots+=a.pellets
+ p.heat=Math.min(1,p.heat+.28)
+ for(let j=0;j<a.pellets;j++){
+  let r=Math.sqrt(random())*spread,t=random()*Math.PI*2
+  let h=ray(g.world,p,past,p.yaw+r*cos(t),p.pitch+r*sin(t))
+  if(j<5)impacts.push(h.end.map(v=>+v.toFixed(2)))
+  if(h.victim!=null){
+   let falloff=clamp(1-(h.length-a.range)*.029,family[w]===2?.18:.65,1)
+   let o=damage.get(h.victim)||{n:0,head:false,count:0}
+   o.n+=a.dmg*(h.head?a.multi:1)*falloff;o.head||=h.head;o.count++;damage.set(h.victim,o)
+  }
+ }
+ g.events.push(['shot',p.id,w,impacts])
+ for(let [id,h] of damage){
+  let q=g.players.find(q=>q.id===id)
+  if(q&&past.find(o=>o.id===id)?.life===q.life){p.hits+=h.count-1;hurt(g,p,q,h.n,h.head,w)}
+ }
+}
+function bomblets(g){
+ for(let b of g.bombs){
+  b.vy-=16*dt
+  for(let axis of ['x','z','y']){
+   let v='v'+axis,old=b[axis];b[axis]+=b[v]*dt
+   if(b.y<.12||g.world.blocks.some(a=>b.y<a.h+.1&&inside(a,b.x,b.z,.1))){
+    b[axis]=old;b[v]*=-.53
+    if(axis==='y'){b.vx*=.82;b.vz*=.82}
+    if(Math.abs(b[v])>1.6)g.events.push(['bounce',b.x,b.z])
+   }
+  }
+  if(--b.fuse<=0){
+   let owner=g.players.find(p=>p.id===b.id)
+   g.events.push(['blast',b.x,b.y,b.z])
+   if(owner)for(let q of g.players){
+    let x=q.x-b.x,y=q.y+1-b.y,z=q.z-b.z,d=hypot(x,y,z)||.001
+    if(d<6&&cast(g.world,b.x,b.y,b.z,x/d,y/d,z/d,d)>=d-.01)hurt(g,owner,q,Math.min(125,160-26*d),false,5)
+   }
+  }
+ }
+ g.bombs=g.bombs.filter(b=>b.fuse>0)
+}
+export function step(g,get){
+ if(g.over||++g.tick<0)return
+ g.history.push(g.players.map(({id,x,y,z,hp,shield,team,life})=>({id,x,y,z,hp,shield,team,life})))
+ if(g.history.length>16)g.history.shift()
+ g.kits=g.kits.map(n=>Math.max(0,n-1))
+ for(let p of g.players){
+  if(g.over)break
+  let i=p.bot?null:get(p)
+  if(i)p.ack=i.seq
+  if(!p.hp){if((p.dead-=dt)<=0)spawn(g,p);continue}
+  if(p.bot)i=think(g,p)
+  if(i){
+   let dash=p.dash,jump=p.ground
+   move(g.world,p,i)
+   if(!dash&&p.burst)g.events.push(['dash',p.id])
+   if(jump&&!p.ground&&p.vy>0)g.events.push(['jump',p.id])
+  }else i={...empty(),yaw:p.yaw,pitch:p.pitch}
+  p.shield=Math.max(0,p.shield-dt);p.grenade=Math.max(0,p.grenade-dt)
+  p.cool=Math.max(-.01,p.cool-dt);p.heat=Math.max(0,p.heat-dt*1.38)
+  if(p.hp<100&&g.tick-p.last>390&&g.tick%4===0)p.hp++
+  g.world.pads.forEach(([x,z],k)=>{
+   if(!g.kits[k]&&p.hp<100&&hypot(x-p.x,z-p.z)<1.22){p.hp=Math.min(100,p.hp+48);g.kits[k]=600;g.events.push(['heal',p.id])}
+  })
+  p.boost=Math.max(0,p.boost-dt)
+  if(p.boost>0&&g.tick%15===0)p.hp=Math.min(100,p.hp+2)
+  if(p.use>0){
+   p.use=Math.max(0,p.use-dt)
+   if(i.fire){p.use=0;p.item=0}
+   else if(!p.use){
+    if(p.item===1){p.hp=Math.min(p.hp+65,100);p.med--}
+    else {p.drink--;p.boost=9}
+    g.events.push([p.item===1?'heal':'boost',p.id]);p.item=0
+   }
+  }
+  if(!p.use&&!i.fire){
+   if(i.act&32&&p.med&&p.hp<100){p.use=1.5;p.item=1}
+   else if(i.act&64&&p.drink&&!p.boost){p.use=.78;p.item=2}
+   if(p.use){g.events.push([p.item===1?'wrap':'sip',p.id]);p.rounds=0;p.reload=0}
+  }
+  if(p.use)continue
+  if(i.act&8&&g.config.mode!==3){
+   p.rounds=0;p.weapon=p.weapon===4?p.kit:4;[p.mag,p.reserve]=[p.reserve,p.mag];p.reload=0;p.cool=Math.max(.23,p.cool)
+   g.events.push(['swap',p.id])
+  }
+  if(i.act&16&&!p.grenade&&g.config.mode!==3){
+   p.grenade=12;p.shield=0
+   g.bombs.push({id:p.id,x:p.x,y:p.y+1.45,z:p.z,vx:sin(p.yaw)*cos(p.pitch)*17,vy:4.2+sin(p.pitch)*17,vz:-cos(p.yaw)*cos(p.pitch)*17,fuse:80})
+   g.events.push(['toss',p.id])
+  }
+  let a=guns[p.weapon]
+  if(p.reload>0){
+   p.reload=Math.max(0,p.reload-dt)
+   if(!p.reload){p.mag=a.mag;g.events.push(['ready',p.id])}
+  }else if((i.act&4||!p.mag)&&p.mag<a.mag&&p.cool<=0){
+   p.reload=a.reload;g.events.push(['reload',p.id])
+  }else if((i.fire||p.rounds)&&p.cool<=0&&p.mag){
+   let burst=p.weapon===5
+   if(burst&&!p.rounds)p.rounds=3
+   shoot(g,p,i)
+   if(burst&&p.weapon===5&&(--p.rounds===0||!p.mag)){p.cool=.32;p.rounds=0}
+  }
+ }
+ bomblets(g)
+ if(g.config.mode===2){
+  g.zone=Math.floor(g.tick/1800)%g.world.zones.length
+  let [x,z]=g.world.zones[g.zone],s=new Set(g.players.filter(p=>p.hp&&hypot(p.x-x,p.z-z)<3.6).map(p=>p.team))
+  g.owner=s.size===2?-2:s.size?[...s][0]:-1
+  if(g.owner>=0&&g.tick%60===59&&++g.score[g.owner]>=g.goal){g.winner=g.owner;g.over=true}
+ }
+ if(g.tick>=g.limit&&!g.over){
+  let [a,b]=order(g)
+  g.winner=g.team?(g.score[0]===g.score[1]?-1:g.score[0]>g.score[1]?0:1):(!b||a.k>b.k||a.d<b.d||a.damage>b.damage?a.id:-1)
+  g.over=true
+ }
+}
+export function snapshot(g){
+ const {tick,score,zone,owner,players,bombs,kits,over,winner}=g
+ return {tick,score,zone,owner,players,bombs,kits,over,winner}
+}
