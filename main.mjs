@@ -1,6 +1,6 @@
 import {dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,family} from './arena.mjs'
 import {start,step} from './match.mjs'
-import {Room,clean} from './rooms.mjs'
+import {Room,clean} from './rooms.mjs?v=3'
 import {Sound} from './audio.mjs'
 import {Hud,board} from './hud.mjs'
 import {icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs'
@@ -12,7 +12,7 @@ person.name=clean(person.name)
 const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
 let config={mode:0,map:0,size:6,diff:1,length:1,...stored('config')}
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs').catch(()=>null)
+let viewModule=import('./view.mjs?v=3').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -48,6 +48,7 @@ function connect(code){
  try{
  room=new Room(code,person,{...config},{
   lobby(){me=room.id;lobby()},notice:toast,
+  stage(msg){if(screenName==='connecting')sheet.querySelector('p').textContent=msg},
   fail(msg){quit();toast(msg)},
   drop(id){
    let p=g?.players.find(p=>p.id===id)
@@ -154,7 +155,8 @@ document.addEventListener('change',e=>{let k=e.target.dataset.key;if(k){config[k
 document.addEventListener('input',e=>{let o=e.target,k=o.dataset.opt;if(k){opt[k]=+o.value;o.parentNode.querySelector('b').textContent=o.value;if(k==='volume'){opt.muted=false;audio.volume();title()}save()}})
 let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,networkEvents=[],lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
 function clearInput(){
- keys.clear();controls=empty();joy={x:0,z:0};mouse=clickShot=false;pointers.clear()
+ let y=controls.yaw,v=controls.pitch
+ keys.clear();controls=empty();controls.yaw=y;controls.pitch=v;joy={x:0,z:0};mouse=clickShot=false;pointers.clear()
  for(let el of document.querySelectorAll('#touch .on'))el.classList.remove('on')
  if($('knob'))$('knob').style.transform=''
 }
@@ -185,7 +187,7 @@ document.addEventListener('pointerlockchange',()=>{
 window.addEventListener('blur',()=>{if(active())pause()})
 window.addEventListener('contextmenu',e=>{if(g)e.preventDefault()})
 window.addEventListener('wheel',e=>{if(active()&&Math.abs(e.deltaY)>1)controls.act|=8})
-window.addEventListener('mousemove',e=>{if(active()&&!opt.touch&&(document.pointerLockElement||mouse))turn(e.movementX,e.movementY)})
+window.addEventListener('mousemove',e=>{if(active()&&!opt.touch&&(document.pointerLockElement||mouse||e.buttons===2))turn(e.movementX,e.movementY)})
 function touchUI(){
  let portrait=innerWidth<innerHeight
  let buttons=[['fire',5,23],['aim',6,46],['jump',17,15],['dash',28,15],['reload',18,35],['grenade',18,52],['swap',29,33],['med',83,46],['drink',75,46]]

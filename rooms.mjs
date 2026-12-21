@@ -18,14 +18,20 @@ export class Room{
   this.host=!code;this.id=this.host?0:-1;this.config=config;this.cb=hooks;this.roster=[profile(person,0)]
   this.code=code||Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>alphabet[n%alphabet.length]).join('')
   this.links=new Map();this.next=1;this.rtt=0;this.round=0;this.active=false;this.live=false
-  this.peer=new Peer(this.host?prefix+this.code:undefined,{debug:0})
-  this.timer=setTimeout(()=>this.fail('Could not reach the room. Check the code and network.'),16000)
+  this.peer=new Peer(this.host?prefix+this.code:prefix+'guest-'+crypto.randomUUID(),{debug:1})
+  this.timer=setTimeout(()=>this.fail('Room service timed out. Try again on another network.'),24000)
   this.peer.on('open',()=>{
    if(this.closed||this.live)return
    if(this.host){clearTimeout(this.timer);this.live=true;this.cb.lobby()}
    else{
-    let c=this.server=this.peer.connect(prefix+code,{reliable:true,serialization:'json'})
-    c.on('open',()=>send(c,{t:'hello',person:profile(person,0)}))
+    clearTimeout(this.timer)
+    this.timer=setTimeout(()=>this.fail('Direct connection timed out. Check the host tab or try another network.'),32000)
+    this.cb.stage('Connecting to host…')
+    let c=this.server=this.peer.connect(prefix+code,{reliable:true,serialization:'binary'})
+    c.on('iceStateChanged',state=>{
+     if(!this.live&&!this.closed&&state==='checking')this.cb.stage('Checking network route…')
+    })
+    c.on('open',()=>{this.cb.stage('Joining roster…');send(c,{t:'hello',person:profile(person,0)})})
     c.on('data',m=>this.receive(m))
     c.on('close',()=>this.fail('The host closed the room.'))
     c.on('error',()=>this.fail('Connection to the host was lost.'))
@@ -33,6 +39,7 @@ export class Room{
   })
   this.peer.on('connection',c=>{
    if(!this.host){c.close();return}
+   if(!this.active)this.cb.notice('Player connecting…')
    let id=this.next++,link={c,queue:[],rtt:80}
    c.on('data',m=>{
     if(!m||this.closed)return
@@ -41,7 +48,9 @@ export class Room{
      if(this.active||this.roster.length>=8){
       send(c,{t:'reject',msg:this.active?'Match in progress. Try again at results.':'Room full.'});setTimeout(()=>c.close(),500);return
      }
-     this.links.set(id,link);this.roster.push(profile(m.person,id))
+     this.links.set(id,link);let runner=profile(m.person,id)
+     if(this.roster.some(r=>r.name===runner.name))runner.name=runner.name.slice(0,10)+' '+(id+1)
+     this.roster.push(runner)
      send(c,{t:'welcome',id});this.lobby();return
     }
     if(m.t==='input'&&m.round===this.round&&this.active&&Array.isArray(m.batch)){
@@ -110,12 +119,12 @@ export class Room{
   if(this.closed||!m)return
   if(m.t==='welcome'){this.id=m.id;clearTimeout(this.timer);this.live=true}
   if(m.t==='reject')return this.fail(m.msg)
-  if(m.t==='lobby'){this.roster=m.roster;this.config=m.config;this.cb.lobby()}
+  if(m.t==='lobby'){this.roster=m.roster.map(p=>profile(p,p.id));this.config=m.config;this.cb.lobby()}
   if(m.t==='ping')send(this.server,{t:'pong',time:m.time})
   if(m.t==='latency')this.rtt=m.ms
   if(m.t==='start'){
    this.round=m.round;this.active=true;this.pending=[];this.batch=[];this.frames=[];this.roster=m.roster
-   this.game=Object.assign(start(m.config,m.roster),m.state);this.cb.begin(this.game);this.clock=m.state.tick
+   m.state.players.forEach(p=>p.name=clean(p.name));this.game=Object.assign(start(m.config,m.roster),m.state);this.cb.begin(this.game);this.clock=m.state.tick
   }
   if(m.round!==this.round||!this.active)return
   if(m.t==='fx')this.cb.events(m.events)
@@ -125,7 +134,7 @@ export class Room{
    this.pending=this.pending.filter(i=>i.seq>p.ack)
    if(prev.life!==p.life){this.pending=[];this.batch=[]}
    if(p.hp&&m.state.tick>=0)for(let i of this.pending)move(g.world,p,i)
-   Object.assign(g,m.state);this.frames.push({tick:g.tick,players:g.players.map(q=>({...q}))})
+   m.state.players.forEach(p=>p.name=clean(p.name));Object.assign(g,m.state);this.frames.push({tick:g.tick,players:g.players.map(q=>({...q}))})
    if(this.frames.length>9)this.frames.shift()
    if(Math.abs(this.clock-g.tick)>15)this.clock=g.tick-5
    this.cb.events(m.events)
