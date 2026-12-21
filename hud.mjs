@@ -29,7 +29,7 @@ export class Hud{
   const circle=(a,b,r,col,l=1,fill=false)=>{
    c.beginPath();c.arc(a,b,r,0,2*Math.PI);c.lineWidth=l;c.strokeStyle=col;c.fillStyle=col;fill?c.fill():c.stroke()
   }
-  let scope=cam.aim&&!cam.reload&&(cam.optic>=2||family[cam.weapon]===3&&!cam.optic)&&view.zoom>.8
+  let scope=cam.aim&&!cam.reload&&(cam.optic>=2||family[cam.weapon]===3)&&view.zoom>.8
   if(scope){
    let r=Math.min(h*.454,w*.472)
    c.beginPath();c.rect(0,0,w,h);c.arc(x,y,r,0,Math.PI*2,true);c.fillStyle='#060c15f7';c.fill('evenodd')

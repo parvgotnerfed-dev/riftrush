@@ -224,10 +224,10 @@ export function weapon(w,skin,arms=true){
   barrel('#233848',-.047,.095,.04,.195);barrel('#3f879e',-.023,.075,.014,.195)
   box(black,0,.108,-.226,.075,.075,.211);tube(black,0,.295,-.21,.044,.04,10)
  }else{
-  let h=pistol?.134:.172
+  let h=.202
   for(let s of [-1,1])box(black,.061*s,(h+.09)*.5,-.134,.018,h-.073,.069)
   box(black,0,h+.005,-.134,.132,.018,.069)
-  box('#ff622e',0,h-.033,-.134,.011,.011,.01,0,0,0,true)
+  for(let s of [-1,1])box('#ff622e',s*.061,h-.04,-.098,.009,.018,.005,0,0,0,true)
  }
  if(!pistol){
   box(black,0,.018,.02,.119,.079,.014)
@@ -238,6 +238,11 @@ export function weapon(w,skin,arms=true){
  if(id===11||id===5)for(let j=0;j<6;j++)box(id===11?light:trim,0,.031,-.4-j*.03,.174,.086,.016,0,0,0,true)
  if(id===8||id===9)box(trim,0,.066,-.228,.165,.04,.203)
  if(id===7)barrel(black,-end,.072,.35)
+ for(let sign of [-1,1]){
+  box(steel,sign*.062,.068,-.044,.019,.029,.09,0,0,sign*.7)
+  box(silver,sign*.062,.03,.02,.008,.008,.006)
+  box(steel,sign*.062,-.012,.02,.008,.008,.006)
+ }
  if(arms){
   if(!pistol){
    let z=smg?-.36:-.443
@@ -256,7 +261,7 @@ export function weapon(w,skin,arms=true){
  g.userData.end=-end-.06
  return finish()
 }
-function runner(scene,color){
+export function runner(scene,color){
  const root=group(scene),body=group(root,0,1.02,0)
  let {box,tube,finish}=builder(body)
  box(black,0,.133,0,.529,.69,.36)
@@ -367,7 +372,7 @@ export class View{
    this.w=w;this.h=h;this.ratio=ratio;this.r.setSize(Math.round(w*ratio),Math.round(h*ratio),false)
    cam.aspect=this.handCam.aspect=w/h;this.handCam.updateProjectionMatrix()
   }
-  const aim=p.aim&&!p.reload&&p.hp>0,scope=(p.optic>=2||family[p.weapon]===3&&p.optic===0)&&aim
+  const aim=p.aim&&!p.reload&&!p.use&&p.hp>0,scope=(p.optic>=2||family[p.weapon]===3)&&aim
   this.zoom+=((aim?1:0)-this.zoom)*(1-Math.exp(-dt*19))
   const speed=Math.min(1,hypot(p.vx,p.vz)/6.4),motion=opt.motion?1:0
   let a=p.yaw,pitch=p.pitch,shake=this.shake*motion
@@ -403,7 +408,7 @@ export class View{
   if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,p.skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
   for(let [j,m] of this.weaponCache)m.visible=j===key
   let gun=this.weaponCache.get(key),f=this.zoom,rl=p.use?1:sin(Math.PI*p.reload/guns[p.weapon].reload),rec=this.recoil
-  gun.position.set((.245+bob*.012)*(1-f)-rl*.085,-.227+f*.079+Math.abs(bob)*.012-rl*.125+rec*.022,-.38+rec*.068+f*.052)
+  gun.position.set((.226+bob*.012)*(1-f)-rl*.085,-.227+f*.072+Math.abs(bob)*.012-rl*.125+rec*.022,-.402+rec*.068+f*.055)
   gun.rotation.set(.034+rec*.084+rl*.4-.034*f,.125*(1-f)+rl*.55,-.026*(1-f)-rl*.94+this.lean)
   this.flash.visible=this.flashTime>0
   if(this.flash.visible){this.flash.position.copy(gun.localToWorld(V(0,0,gun.userData.end)));this.flash.rotation.z=t*97;this.flash.scale.set(.66,.66,1.9)}

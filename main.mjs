@@ -2,7 +2,7 @@ import {dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key
 import {start,step} from './match.mjs'
 import {Room,clean} from './rooms.mjs?v=3'
 import {Sound} from './audio.mjs'
-import {Hud,board} from './hud.mjs'
+import {Hud,board} from './hud.mjs?v=4'
 import {icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
@@ -12,7 +12,7 @@ person.name=clean(person.name)
 const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
 let config={mode:0,map:0,size:6,diff:1,length:1,...stored('config')}
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=3').catch(()=>null)
+let viewModule=import('./view.mjs?v=4').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -293,7 +293,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=4');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g);toast('Using software graphics on this device.')
  }
  clearInput();touchUI();lastLife=own().life;controls.yaw=own().yaw;controls.pitch=own().pitch

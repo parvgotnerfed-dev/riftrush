@@ -20,7 +20,7 @@ footer{bottom:max(3.5vh,env(safe-area-inset-bottom));color:white}
 .rank svg{width:68%;height:68%;z-index:1}
 #profile strong,#music,.edition,.eyebrow,.eyelabel,small,label,.tag{font:800 12px UI,sans-serif;letter-spacing:1.7px;text-transform:uppercase}
 #profile strong{font-size:16px;font-weight:900;letter-spacing:1px;display:flex;gap:8px;align-items:center}
-#profile small{font-size:10px;letter-spacing:1px}
+#profile small{color:#49505a;font-size:10px;letter-spacing:1px}
 #profile .track{height:4px;width:105px;background:#16223333;margin:4px 0 0}
 .track div{height:100%;background:var(--red)}#profile strong svg{width:14px}
 nav,.flex{display:flex;gap:9px;align-items:center}
