@@ -96,7 +96,7 @@ function scenery(scene,world){
   }else{
    let geo=new T.CylinderGeometry(ice?.05:r*.47,r,h,6,3),pts=geo.attributes.position
    for(let j=0;j<pts.count;j++){let yy=pts.getY(j);pts.setX(j,pts.getX(j)+yy*.18);pts.setY(j,yy+1.6*sin(pts.getX(j)*.65)*cos(pts.getZ(j)))}
-   geo.computeVertexNormals();put(i%3?p.rock:p.dark?ice?'#6987a6':'#8e5141':p.rock,x,h/2-3,z,0,a)
+   geo.computeVertexNormals();put(geo,i%3?p.rock:ice?'#6987a6':'#8e5141',x,h/2-3,z,0,a)
    if(ice)tube('#f1ffff',x+h*.079,h*.8-2,z,.05,h*.4,6,0,a,0,r*.35)
   }
  }
