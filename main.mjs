@@ -1,9 +1,10 @@
+import {mountTouch} from './mobile.mjs?v=6'
 import {dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=5'
-import {start,step} from './match.mjs?v=5'
-import {Room,clean} from './rooms.mjs?v=5'
+import {start,step} from './match.mjs?v=6'
+import {Room,clean} from './rooms.mjs?v=6'
 import {Sound} from './audio.mjs?v=5'
-import {Hud,board} from './hud.mjs?v=5'
-import {icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=5'
+import {Hud,board} from './hud.mjs?v=6'
+import {icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=6'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
@@ -15,7 +16,7 @@ const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(pr
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=5').catch(()=>null)
+let viewModule=import('./view.mjs?v=6').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -88,7 +89,7 @@ function pause(){
  paused=true;release();document.body.classList.remove('running')
  show('pause',panel(room?'Match menu':'Paused','<p>'+maps[g.config.map]+' · '+modes[g.config.mode]+(room?' · Match continues online':'')+'</p>'+board(g,me)+actions(btn('settings','Settings'),btn('help','Controls'))+actions(btn('confirm','Leave'),btn('resume','Resume','primary','play')),true,'resume'))
 }
-function resume(){if(!g||finished)return;paused=false;show('');document.body.classList.add('running');focusGame()}
+function resume(){if(!g||finished)return;check=performance.now();frames=0;paused=false;show('');document.body.classList.add('running');focusGame()}
 async function full(force=false){
  try{
   if(force&&document.fullscreenElement)return document.exitFullscreen()
@@ -163,6 +164,7 @@ function click(action){
  case 'settings':show(k,options(opt,opt.touch),screenName==='settings');break
  case 'toggle':
   opt[val]=!opt[val]
+  if(val==='touch'&&g)touchUI()
   if(val==='music'&&opt.music){opt.muted=false;audio.volume()}
   click('settings');title();save();break
  }
@@ -185,7 +187,7 @@ function clearInput(){
 }
 function active(){return g&&!paused&&!finished&&!loading}
 function turn(dx,dy,touch=false){
- let rate=opt.sens*(touch?.000044:.000024)*(controls.aim?[.51,.46,.29,.19][own()?.optic||0]:1)
+ let rate=opt.sens*(touch?.000047:.000024)*(controls.aim?[.51,.46,.29,.19][own()?.optic||0]:1)
  if(controls.aim&&family[own()?.weapon]===3&&!own().optic)rate*=.5
  controls.yaw=angle(controls.yaw+dx*rate);controls.pitch=clamp(controls.pitch-dy*rate,-1.42,1.42)
 }
@@ -213,29 +215,34 @@ window.addEventListener('wheel',e=>{if(active()&&Math.abs(e.deltaY)>1&&performan
  controls.act|=8;controls.slot=(own().slot+(e.deltaY>0?1:2))%3+1;controls.scrollAt=performance.now()+140
 }})
 window.addEventListener('mousemove',e=>{if(active()&&!opt.touch&&(document.pointerLockElement||mouse||e.buttons===2))turn(e.movementX,e.movementY)})
+let touchLayout
 function touchUI(){
- let portrait=innerWidth<innerHeight
- let buttons=[['fire',5,23],['aim',6,46],['jump',17,15],['dash',28,15],['reload',18,35],['grenade',18,52],['swap',29,33],['med',83,46],['drink',75,46]]
- if(portrait)buttons=[['fire',5,19],['aim',6,30],['jump',25,12],['dash',41,12],['reload',26,24],['grenade',26,32],['swap',8,11],['med',82,38],['drink',69,38]]
- $('touch').innerHTML='<div class="pad" data-t="pad"><i id="knob"></i></div>'+buttons.filter(([k])=>g?.config.mode!==3||!['swap','grenade'].includes(k)).map(([k,r,b])=>'<button class="'+k+'" data-t="'+k+'" aria-label="'+k+'" style="right:'+r+'vw;bottom:'+b+'vh">'+icon(k)+'<small></small></button>').join('')
+ touchLayout=null
+ $('pause').removeAttribute('style')
+ if(!opt.touch||!g)return
+ touchLayout=mountTouch($('touch'),$('pause'),g.config.mode===3)
+ touchLayout.refresh(own())
 }
-function pad(e,el){
- let b=el.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2,r=b.width*.36,k=Math.max(r,hypot(dx,dy))
- joy.x=dx/k;joy.z=-dy/k;$('knob').style.transform='translate('+joy.x*r+'px,'+(-joy.z*r)+'px)'
+function pad(e,a){
+ // The stick stays fixed until the next resize, so dragging never needs a layout read.
+ const [x,y,w]=touchLayout.pad,dx=e.clientX-x-w/2,dy=e.clientY-y-w/2,r=w*.36,k=Math.max(r,hypot(dx,dy))
+ joy.x=dx/k;joy.z=-dy/k;a.b.firstElementChild.style.transform='translate('+joy.x*r+'px,'+(-joy.z*r)+'px)'
 }
 window.addEventListener('pointerdown',e=>{
  if(!active())return
  let b=e.target.closest('[data-t]')
  if(!b&&e.target!==$('world'))return
- if(e.pointerType==='mouse'){
+ if(e.pointerType==='mouse'&&!b){
   if(!opt.touch&&!document.pointerLockElement)focusGame()
   if(e.button===0)mouse=controls.fire=clickShot=true
   if(e.button===2)setAim(true)
   return
  }
  let k=b?.dataset.t||'look'
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,k,b})
- if(k==='pad')pad(e,b)
+ if(b&&[...pointers.values()].some(a=>a.b===b))return
+ const pointer={x:e.clientX,y:e.clientY,k,b}
+ pointers.set(e.pointerId,pointer)
+ if(k==='pad')pad(e,pointer)
  else if(k==='aim')setAim(!controls.aim)
  else if(k==='fire')controls.fire=clickShot=true
  else if(key[k])controls.act|=key[k]
@@ -243,12 +250,12 @@ window.addEventListener('pointerdown',e=>{
 })
 window.addEventListener('pointermove',e=>{
  let a=pointers.get(e.pointerId);if(!a||!active())return
- if(a.k==='pad')pad(e,a.b)
+ if(a.k==='pad')pad(e,a)
  if(a.k==='look'||a.k==='fire')turn(e.clientX-a.x,e.clientY-a.y,true)
  a.x=e.clientX;a.y=e.clientY
 })
 function up(e){
- if(e.pointerType==='mouse'){
+ if(e.pointerType==='mouse'&&!pointers.has(e.pointerId)){
   if(!e.button)controls.fire=mouse=false
   if(e.button===2)setAim(false)
  }
@@ -314,28 +321,35 @@ async function begin(game){
    if(!mod||!$('world').getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'}))throw Error('WebGL 2 unavailable')
    view=new mod.View($('world'))
   }
-  view.setup(g)
+  view.setup(g,opt)
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
   let fallback=await import('./lite.mjs?v=5');if(g!==game)return
-  view=new fallback.Lite(el);view.setup(g);toast('Using software graphics on this device.')
+  view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
+ check=performance.now();frames=stable=0;fps=60;view.scale=1
  clearInput();touchUI();lastLife=own().life;controls.yaw=own().yaw;controls.pitch=own().pitch
  lastCount=-10;lastShot=lowAt=0;seq=0;networkEvents=[];stepAt={};hud.reset();acc=0;prev=performance.now()
  show('');home.hidden=true;loading=false;document.body.classList.add('running')
  if(opt.touch&&innerHeight>innerWidth)toast('Rotate your phone for a wider view.')
  if(room&&!room.host&&!opt.touch)toast('Click the arena to capture your mouse.')
 }
-let check=0,labelsAt=0
+let check=0,labelsAt=0,frames=0,stable=0
 function loop(now){
  requestAnimationFrame(loop)
  if(!g||loading||finished||paused&&!room){prev=now;return}
  let seconds=clamp((now-prev)/1000,0,.14);prev=now;acc+=seconds
- fps+=((1/Math.max(.004,seconds))-fps)*.055
- if(now-check>1550){
-  if(opt.auto){if(fps<45)view.scale=Math.max(.55,view.scale-.12);else if(fps>57)view.scale=Math.min(1,view.scale+.06)}else view.scale=1
-  check=now
+ // Measure actual throughput. Drop resolution early on slow frames and require
+ // sustained headroom before reallocating a larger drawing buffer.
+ frames++
+ if(now-check>=(opt.touch?650:1500)){
+  fps=frames*1000/(now-check);check=now;frames=0
+  if(!opt.auto){view.scale=1;stable=0}
+  else if(fps<(opt.touch?50:45)){
+   view.scale=Math.max(opt.touch?.62:.55,view.scale-(fps<34?.2:.1));stable=0
+  }else if(fps<57)stable=0
+  else if(++stable>=3){view.scale=Math.min(1,view.scale+.06);stable=0}
  }
  let guest=room&&!room.host
  while(acc>=dt){
@@ -370,13 +384,10 @@ function loop(now){
  }
  view.draw(g,cam,me,seconds,opt)
  let info=[opt.fps?Math.round(fps)+' FPS':'',guest?room.rtt+' ms':''].filter(Boolean).join('  /  ')
- hud.draw(g,p,cam,view,seconds,opt.touch,info)
+ hud.draw(g,p,cam,view,seconds,touchLayout,info)
+ touchLayout?.refresh(p)
  if(now>labelsAt){
   labelsAt=now+130
-  if(opt.touch)for(let k of ['med','drink','dash','grenade','swap']){
-   let el=document.querySelector('[data-t="'+k+'"] small')
-   if(el)el.textContent=k==='swap'?(p.slot+1)+'/3':k==='med'||k==='drink'?p[k]:p[k]?Math.ceil(p[k])+'s':''
-  }
   if(!score.hidden)score.innerHTML=board(g,me)
  }
 }

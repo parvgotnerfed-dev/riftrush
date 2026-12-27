@@ -8,15 +8,35 @@ function graph(world){
  for(let a of world.blocks)for(let x of [a.l-.68,a.r+.68])for(let z of [a.b-.68,a.t+.68]){
   if(Math.abs(x)<world.radius-.5&&Math.abs(z)<world.radius-.5&&!world.blocks.some(b=>inside(b,x,z,.5)))nodes.push({x,z,y:-.95})
  }
- let cost=nodes.map(a=>nodes.map(b=>sight(world,a,b,.46)?dist(a,b):Infinity)),next=nodes.map(()=>nodes.map((_,i)=>i))
+ // Navigation rays are all horizontal at the same height. Test just the
+ // expanded XZ footprints and stop as soon as cover obstructs the segment.
+ const obstacles=world.blocks.filter(o=>o.h+.46>=.55)
+ function direct(a,b,margin=.4){
+  const dx=b.x-a.x,dz=b.z-a.z
+  const left=Math.min(a.x,b.x)-margin,right=Math.max(a.x,b.x)+margin
+  const bottom=Math.min(a.z,b.z)-margin,top=Math.max(a.z,b.z)+margin
+  const len=hypot(dx,dz)||1,limit=len-.001
+  const ix=1/(dx/len||1e-9),iz=1/(dz/len||1e-9)
+  for(let o of obstacles){
+   if(o.h+margin<.55||o.r<left||o.l>right||o.t<bottom||o.b>top)continue
+   const x1=(o.l-margin-a.x)*ix,x2=(o.r+margin-a.x)*ix
+   const z1=(o.b-margin-a.z)*iz,z2=(o.t+margin-a.z)*iz
+   const near=Math.max(0,Math.min(x1,x2),Math.min(z1,z2))
+   if(near<limit&&near<=Math.min(Math.max(x1,x2),Math.max(z1,z2)))return false
+  }
+  return true
+ }
+ let cost=nodes.map(a=>nodes.map(b=>direct(a,b,.46)?dist(a,b):Infinity)),next=nodes.map(()=>nodes.map((_,i)=>i))
  for(let k=0;k<nodes.length;k++)for(let i=0;i<nodes.length;i++)for(let j=0;j<nodes.length;j++){
   let via=cost[i][k]+cost[k][j]
   if(via<cost[i][j]){cost[i][j]=via;next[i][j]=next[i][k]}
  }
- function direct(a,b){return sight(world,{...a,y:-.95},{...b,y:-.95},.4)}
  function closest(a){
   let best=Infinity,m=-1
-  nodes.forEach((n,i)=>{let d=dist(a,n);if(d<best&&direct(a,n)){m=i;best=d}})
+  for(let i=0;i<nodes.length;i++){
+   let n=nodes[i],d=dist(a,n)
+   if(d<best&&direct(a,n)){m=i;best=d}
+  }
   return m
  }
  return graphs[world.id]=(a,b)=>{
@@ -69,10 +89,10 @@ const skill=[
 ]
 function think(g,p){
  let b=g.brains.get(p.id),i=empty(),diff=g.config.diff,level=skill[diff]
- let enemies=g.players.filter(q=>q.hp>0&&q.team!==p.team).sort((a,c)=>dist(p,a)-dist(p,c))
- let target=enemies.find(q=>q.id===b.target)
+ let target=g.players.find(q=>q.hp>0&&q.id===b.target)
  if(--b.think<=0||!target&&b.target>=0){
   b.think=5+Math.floor(random()*4)
+  let enemies=g.players.filter(q=>q.hp>0&&q.team!==p.team).sort((a,c)=>dist(p,a)-dist(p,c))
   target=enemies.find(q=>!q.shield&&sight(g.world,p,q))
   if(b.target!==target?.id){
    b.react=g.tick+level.reaction+random()*12

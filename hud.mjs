@@ -16,7 +16,7 @@ export class Hud{
   }
  }
  draw(g,p,cam,view,dt,mobile,info){
-  const c=this.c,w=innerWidth,h=innerHeight,x=w/2,y=h/2,dpr=Math.min(2,devicePixelRatio)
+  const c=this.c,w=innerWidth,h=innerHeight,x=w/2,y=h/2,dpr=Math.min(mobile?1.35:2,devicePixelRatio)
   if(this.el.width!==Math.round(w*dpr)||this.el.height!==Math.round(h*dpr)){this.el.width=Math.round(w*dpr);this.el.height=Math.round(h*dpr)}
   c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h)
   this.time+=dt;this.flash-=dt;this.confirm-=dt;this.medal-=dt
@@ -24,7 +24,9 @@ export class Hud{
   const rect=(a,b,u,v,col)=>{c.fillStyle=col;c.fillRect(a,b,u,v)}
   const text=(str,a,b,size,color=white,align='center',big=false)=>{
    c.font='700 '+size*s+'px '+(big?'Display':'UI')+',sans-serif';c.fillStyle=color;c.textAlign=align;c.textBaseline='middle'
-   c.shadowColor='#07101add';c.shadowBlur=3;c.fillText(str,a,b);c.shadowBlur=0
+   if(!mobile){c.shadowColor='#07101add';c.shadowBlur=3}
+   else if(!big){c.lineWidth=2;c.strokeStyle='#08132290';c.strokeText(str,a,b)}
+   c.fillText(str,a,b);c.shadowBlur=0
   }
   const circle=(a,b,r,col,l=1,fill=false)=>{
    c.beginPath();c.arc(a,b,r,0,2*Math.PI);c.lineWidth=l;c.strokeStyle=col;c.fillStyle=col;fill?c.fill():c.stroke()
@@ -38,9 +40,9 @@ export class Hud{
    for(let i=1;i<8;i++)rect(x-6,y+i*r*.096,12,1.5,'#181818')
   }
   for(let q of g.players){
-   if(!q.hp||q.id===cam.id||!sight(g.world,cam,q))continue
+   if(!q.hp||q.id===cam.id)continue
    let pt=view.project(q.x,q.y+2.22,q.z)
-   if(!pt)continue
+   if(!pt||!sight(g.world,cam,q))continue
    let ally=q.team===p.team,u=pt[0],v=pt[1],sz=clamp(16/dist(cam,q),.57,1.12)*s
    if(scope&&hypot(u-x,v-y)>h*.42)continue
    let col=q.shield>0?cyan:ally?mint:'#ff4e31'
@@ -75,7 +77,7 @@ export class Hud{
   for(let a of this.attacks){
    let b=angle(a.a-p.yaw)-Math.PI/2;c.beginPath();c.arc(x,y,91*s,b-.31,b+.31);c.strokeStyle='#ff3719';c.lineWidth=5;c.stroke()
   }
-  const size=(portrait?108:158)*s,l=16*s,t=16*s,scale=size/(g.world.radius*2)
+  const size=mobile?.radar??(portrait?108:158)*s,l=mobile?.l??16*s,t=mobile?.y??16*s,scale=size/(g.world.radius*2)
   c.save();c.translate(l+size/2,t+size/2)
   rect(-size/2,-size/2,size,size,'#0b1424bc')
   for(let a of g.world.blocks)rect(a.l*scale,a.b*scale,a.w*scale,a.d*scale,a.h>1.5?'#afc1cf99':'#748aa78a')
@@ -89,9 +91,9 @@ export class Hud{
   }
   c.translate(cam.x*scale,cam.z*scale);c.rotate(cam.yaw)
   c.fillStyle=white;c.beginPath();c.moveTo(0,-8);c.lineTo(5,6);c.lineTo(0,3);c.lineTo(-5,6);c.fill();c.restore()
-  if(info)text(info,l,t+size+15,12,white,'left')
+  if(info)text(info,l,t+size+(mobile&&mobile.pause[1]>t?60:15),12,white,'left')
   let remaining=Math.max(0,Math.ceil((g.limit-Math.max(g.tick,0))/60)),time=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')
-  const leaders=order(g),scores=g.team?g.score:[p.k,leaders.find(q=>q.id!==p.id)?.k||0]
+  const scores=g.team?g.score:[p.k,order(g).find(q=>q.id!==p.id)?.k||0]
   rect(x-112*s,t,224*s,47*s,dark);rect(x-112*s,t,57*s,47*s,g.team?orange:'#1985c3');rect(x+55*s,t,57*s,47*s,g.team?'#1985c3':'#de4e26')
   text(scores[0],x-84*s,t+27*s,34,white,'center',true);text(scores[1],x+84*s,t+27*s,34,white,'center',true)
   text(time,x,t+20*s,25,remaining<21?orange:white,'center',true)
@@ -101,28 +103,33 @@ export class Hud{
    let [u,v]=g.world.zones[g.zone],pt=view.project(u,2.6,v),d=hypot(cam.x-u,cam.z-v)
    if(d>4){
     let a=angle(Math.atan2(u-cam.x,cam.z-v)-cam.yaw)
-    let px=pt?clamp(pt[0],30,w-30):a<0?32:w-32
+    let edge=mobile?mobile.actions[0]-30:w-32
+    let px=pt?clamp(pt[0],30,edge):a<0?32:edge
     text((!pt&&a<0?'◀ ':'')+'◆ '+Math.round(d)+'m'+(!pt&&a>=0?' ▶':''),px,pt?clamp(pt[1]-17,85,h-60):y,16,'#ffe985')
    }
   }
   this.feed=this.feed.filter(e=>this.time-e.t<4).slice(0,mobile?2:4)
-  if(!portrait)this.feed.forEach((e,i)=>{
+  if(mobile&&!portrait&&h>=340)this.feed.forEach((e,i)=>{
+   const yy=t+size+(info?32:14)+i*17
+   if(yy+8<mobile.pad[1])text(e.q.name+'  ›  '+e.r.name,l,yy,14,e.q.id===p.id?mint:e.r.id===p.id?'#ff976b':white,'left')
+  })
+  if(!mobile&&!portrait)this.feed.forEach((e,i)=>{
    let yy=65+i*27*s,xx=w-17*s
    rect(xx-230*s,yy-11*s,230*s,23*s,'#0a1324b0')
    text(e.q.name+'   '+e.w.toUpperCase()+(e.head?' ✦ ':'  ›  ')+e.r.name,xx-8*s,yy,12,e.q.id===p.id?mint:e.r.id===p.id?'#ff976b':white,'right')
   })
-  let base=h-(mobile?11:27)*s
+  let base=mobile?.base??h-27*s
   rect(l,base-60*s,185*s,60*s,dark)
   text('+',l+20*s,base-30*s,32,mint,'center',true);text(p.hp,l+39*s,base-31*s,38,white,'left',true)
   text(p.boost?'BOOST '+Math.ceil(p.boost)+'s':p.shield?'SHIELD':'HP',l+170*s,base-32*s,13,p.boost?mint:white,'right')
   rect(l+12*s,base-15*s,160*s,6*s,'#566577');rect(l+12*s,base-15*s,p.hp*1.6*s,6*s,p.hp>30?mint:orange)
   let gun=guns[p.weapon]
-  rect(w-l-187*s,base-60*s,187*s,60*s,dark)
-  text(gun.name.toUpperCase(),w-l-174*s,base-36*s,gun.name.length>7?20:23,white,'left',true)
-  text(p.reload?'RELOADING':g.config.mode===3?'ARSENAL':(p.slot+1)+' / 3    '+(p.weapon===5?'BURST':gun.type.toUpperCase()),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
-  text(p.mag,w-l-48*s,base-29*s,37,p.mag<gun.mag*.24?orange:white,'right',true)
-  text('/ '+gun.mag,w-l-11*s,base-26*s,14,white,'right')
   if(!mobile){
+   rect(w-l-187*s,base-60*s,187*s,60*s,dark)
+   text(gun.name.toUpperCase(),w-l-174*s,base-36*s,gun.name.length>7?20:23,white,'left',true)
+   text(p.reload?'RELOADING':g.config.mode===3?'ARSENAL':(p.slot+1)+' / 3    '+(p.weapon===5?'BURST':gun.type.toUpperCase()),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
+   text(p.mag,w-l-48*s,base-29*s,37,p.mag<gun.mag*.24?orange:white,'right',true)
+   text('/ '+gun.mag,w-l-11*s,base-26*s,14,white,'right')
    if(g.config.mode!==3)[p.kit,p.second,4].forEach((id,j)=>{
     let left=w-l-(187-j*63)*s
     rect(left,base-85*s,61*s,22*s,p.slot===j?'#bf421a':dark)

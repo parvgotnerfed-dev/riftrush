@@ -84,3 +84,26 @@ for(let map=0;map<4;map++){
  assert.equal(a.players[0].weapon,0)
  console.log('Human-only room, three magazines, respawn and Arsenal restrictions passed')
 }
+
+{
+ const {layout}=await import('./mobile.mjs')
+ const sizes=[[568,320],[640,360],[667,375],[720,320],[736,414],[780,360],[812,375],[844,390],[915,412],[932,430],[1024,768],[1180,820],[1280,720],[360,640],[375,667],[390,844],[430,932],[768,1024],[320,568],[480,320],[896,320],[800,290],[720,280],[640,280],[560,350],[480,375],[480,480],[400,400]]
+ let checked=0
+ for(let [w,h] of sizes)for(let inset of [false,true]){
+  if(inset&&w<740&&w>h)continue
+  const m=layout(w,h,inset?(w<=h?{top:47,bottom:34}:{left:47,right:47,bottom:21}):{})
+  const {l,y,base,radar,unit,gap}=m,s=Math.max(.73,Math.min(1.28,w/1220,h/740))
+  const rects={map:[l,y,radar,radar],clock:[w/2-112*s,y,224*s,47*s],health:[l,base-60*s,185*s,60*s]}
+  for(let k of ['pause','pad','weapons','actions','fire','jump'])rects[k]=m[k]
+  assert(unit>=44&&m.fire[2]>=84&&m.actions[2]===2*unit+gap)
+  for(let [k,[x,y,a,b]] of Object.entries(rects)){
+   assert(x>=0&&y>=0&&x+a<=w&&y+b<=h,k+' off screen at '+w+'x'+h)
+   for(let [j,[X,Y,A,B]] of Object.entries(rects)){
+    if(k===j)continue
+    assert(x+a<=X||X+A<=x||y+b<=Y||Y+B<=y,k+' overlaps '+j+' at '+w+'x'+h)
+   }
+  }
+  checked++
+ }
+ console.log(checked,'touch layouts including display cutouts passed')
+}

@@ -13,7 +13,7 @@ const paths={
  aim:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 1v6m0 10v6M1 12h6m10 0h6M12 12v.2',
  fire:'M3 15l10-10q4-4 9-3 0 5-3 8L9 21zm8-8 6 6M2 18l4 4',
  jump:'M5 12l7-7 7 7m-7-7v16',dash:'m4 5 7 7-7 7m9-14 7 7-7 7',
- reload:'M20 10a8 8 0 1 0 0 5m0-11v6h-6',grenade:'M19 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M8 6V2h8l5 6M7 14h8M11 10v8',
+ reload:'M20 10a8 8 0 1 0 0 5m0-11v6h-6',grenade:'M7 7h8l3 4v7l-3 4H7l-3-4v-7zM8 7V3h8l5 8M4 12h14M4 17h14M11 7v15',
  med:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',drink:'M7 3h10l1 4v14H6V7zM6 7h12m-5 2-3 5h4l-3 5',swap:'M2 8h18l-4-4M22 16H4l4 4'
 }
 export const icon=n=>'<svg viewBox="0 0 24 24" fill="'+(['play','rank'].includes(n)?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>'
@@ -60,6 +60,6 @@ export function options(o,mobile){
  return panel('Settings',tools+slider('volume','Master volume',0,100)+toggle('music','Soundtrack')+slider('sens','Look sensitivity',15,200)+slider('fov','Field of view',60,100)+toggle('motion','Camera motion')+toggle('auto','Adaptive resolution')+toggle('fps','Performance counter')+toggle('touch','Touch controls')+(mobile?toggle('assist','Touch aim assist')+toggle('vibrate','Haptics'):'')+actions(btn('back','Done','primary')))
 }
 export function help(mobile){
- let list=mobile?[['Move / look','Left stick / drag right'],['Shoot','Hold fire and drag to aim'],['Scope','Tap crosshair'],['Medkit / drink','Cross / can'],['Swap / reload','Cycle 3 guns / circular arrow']]:[['Move / jump','WASD / Space'],['Shoot / scope','Left / right mouse'],['Dash / throw frag','Shift / Q'],['Reload / swap','R / 1, 2, 3 or wheel'],['Medkit / boost drink','E / F'],['Scoreboard / menu','Tab / Esc']]
+ let list=mobile?[['Move / look','Left stick / drag right'],['Shoot','Hold fire and drag to aim'],['Scope','Tap crosshair'],['Medkit / drink','Cross / can'],['Weapon bar','Switch gun / reload / frag'],['Dash / jump','Double chevron / up arrow']]:[['Move / jump','WASD / Space'],['Shoot / scope','Left / right mouse'],['Dash / throw frag','Shift / Q'],['Reload / swap','R / 1, 2, 3 or wheel'],['Medkit / boost drink','E / F'],['Scoreboard / menu','Tab / Esc']]
  return panel('Field manual',list.map(([a,b])=>'<div class="option">'+a+'<b>'+b+'</b></div>').join('')+'<p style="margin-top:16px">A medkit restores 65 HP. A boost lasts nine seconds and gives speed and healing. Firing cancels either action. Green pickups restore 48 HP and return after ten seconds.</p><p style="margin-top:10px">Enemies appear on radar when close or firing. Cyan rings mean spawn protection. Jump onto low crates to change your angle. Carry two weapons and a USP .45. Arsenal switches guns on each elimination and disables frags.</p>'+actions(btn('back','Got it','primary')))
 }

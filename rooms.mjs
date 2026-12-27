@@ -1,5 +1,5 @@
 import {dt,weapons,move,angle,clamp} from './arena.mjs?v=5'
-import {snapshot,start} from './match.mjs?v=5'
+import {snapshot,start} from './match.mjs?v=6'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Runner'
 const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0

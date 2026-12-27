@@ -67,18 +67,40 @@ td:first-child,th:first-child{text-align:left}tr.you{background:#fff1db;color:#1
 #pause{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:36px;display:none}
 #touch{pointer-events:none;display:none}
 .running #pause,.mobile.running #touch{display:flex}
-#touch>*{position:absolute;border-radius:50%;border:1.5px solid #ffffff90;background:#11192560;display:grid;place-items:center;pointer-events:auto;touch-action:none;font:700 13px UI;color:white}
-#touch .pad{width:clamp(112px,30vh,178px);aspect-ratio:1;left:max(6vw,env(safe-area-inset-left));bottom:9vh}
-.pad i{border-radius:50%;background:#ffffff78;width:42%;aspect-ratio:1;pointer-events:none}
-#touch button{width:clamp(44px,12vh,74px);aspect-ratio:1}
-#touch button.on{background:#ff5624ae}#touch .fire{width:clamp(70px,19vh,110px);background:#ff491e91}
-#touch svg{pointer-events:none;font-size:19px}
-#touch .fire svg{font-size:28px}
+.mobile #pause{right:auto;background:#101b29ba;border:1px solid #ffffff54}
+#touch{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#touch>*{position:absolute}
+#touch button,#touch .pad,.weaponsBar>.ammo{
+ display:grid;place-items:center;border-radius:50%;border:1px solid #ffffff75;background:#0b1728a8;
+ color:white;pointer-events:auto;touch-action:none;position:relative;transition:none;
+ box-shadow:inset 0 1px 1px #ffffff25,0 2px 4px #02081626
+}
+#touch .pad,#touch>.fire,#touch>.jump{position:absolute}
+#touch .pad{background:#111e303d;border:2px solid #ffffff70}
+.pad i{border-radius:50%;background:#ffffff98;border:1px solid #fff9;width:42%;aspect-ratio:1;pointer-events:none;will-change:transform}
+#touch button>*{pointer-events:none}
+#touch button{width:var(--unit);height:var(--unit);font-size:calc(var(--unit)*.39)}
+#touch .utilities,#touch .weaponsBar{display:grid;gap:var(--gap)}
+.utilities{grid-template-columns:repeat(2,1fr)}
+.weaponsBar{grid-auto-flow:column;grid-template-columns:1fr}
+#touch .weaponsBar button,.weaponsBar>.ammo{border-radius:14px;background:#101b29d9}
+#touch .swap{width:100%;display:flex;gap:7px}
+#touch .swap svg{width:1.1em;color:#ffb089}
+.ammo{display:grid;text-align:left;line-height:1;color:#fff}
+.ammo b{white-space:nowrap;font:700 17px/.96 Display;text-transform:uppercase;letter-spacing:.4px}
+.ammo span{font:800 12px/1.1 UI;margin-top:2px;font-variant-numeric:tabular-nums}
+.ammo .low{color:#ff936e}
+#touch .med svg{color:#80ffcf;fill:#80ffcf33}
+#touch .drink svg{color:#84e3ff}
+#touch .fire{background:#e64018b8;border:2px solid #fff9;box-shadow:inset 0 0 0 4px #36170836,0 2px 6px #0003}
+#touch .fire svg{width:calc(var(--unit)*.95);height:calc(var(--unit)*.95);fill:#fff4}
+#touch button.on,#touch .weaponsBar button.on{background:#fc491cef;border-color:white}
+#touch button small{position:absolute;right:-1px;bottom:-1px;background:#0f1724ee;color:white;font:800 11px/16px UI;border-radius:7px;min-width:16px;padding:0 3px;letter-spacing:0}
+#touch button small:empty{display:none}
 @media(max-aspect-ratio:1/1){
  #home{background-size:auto 74%;background-position:76% top;background-color:#141d29}
  #home:after{background:linear-gradient(transparent 31%,#101923e6 66%,#141d29 74%)}
 .weapons{display:grid;grid-template-columns:1fr 1fr}.gun{padding:8px}.gun svg{height:38px}
- #touch .pad{bottom:18vh;left:5vw;width:28vw}#touch button{width:12vw}#touch .fire{width:18vw}
 }
 @media(max-width:620px){
  .grid{flex-wrap:wrap}.grid>*{flex-basis:42%}.row,.actions{gap:5px}.choice{font-size:13px;padding:9px 4px}
@@ -97,10 +119,6 @@ td:first-child,th:first-child{text-align:left}tr.you{background:#fff1db;color:#1
 .gun{padding:7px 9px;font-size:21px;line-height:.95}.gun svg{height:35px}.gun small{font-size:9px}
 @media(max-width:620px){.weapons{grid-template-columns:repeat(3,1fr)}.gun{font-size:19px;padding:8px 3px}.gun svg{height:26px}.gun small{font-size:8px;letter-spacing:0}.map span{font-size:14px}}
 #score{position:fixed;pointer-events:none;left:50%;top:50%;transform:translate(-50%,-50%);padding:20px;background:#121c29ef;width:min(520px,93vw)}
-#touch [data-t="med"],#touch [data-t="drink"]{width:clamp(37px,9vh,60px)}
-#touch button small{position:absolute;color:white;background:#0f1724cb;border-radius:3px;bottom:-3px;font-size:11px;letter-spacing:0;padding:1px 3px}
-#touch button small:empty{display:none}
-@media(orientation:portrait){#touch [data-t="med"],#touch [data-t="drink"]{width:10vw}}
 
 
 /* The title and controls sit in the negative space of the original cover. */
