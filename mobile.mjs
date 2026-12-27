@@ -1,5 +1,5 @@
-import {clamp,gear as guns,knife} from './arena.mjs?v=7'
-import {icon} from './ui.mjs?v=7'
+import {clamp,gear as guns,knife} from './arena.mjs?v=8'
+import {icon} from './ui.mjs?v=8'
 
 // Shared screen geometry for the canvas HUD and the touch targets (CSS pixels).
 export function layout(w,h,{left=0,right=0,top=0,bottom=0}={}){
@@ -22,7 +22,7 @@ export function layout(w,h,{left=0,right=0,top=0,bottom=0}={}){
   fire:[fireX,fireY,fire,fire],
   jump:[x-unit,Math.max(mid+2*unit+gap*2,fireY+(fire-unit)/2),unit,unit]}
 }
-const names={swap:'Switch weapon',reload:'Reload',grenade:'Throw grenade',aim:'Scope',dash:'Dash',med:'Medkit',drink:'Boost drink',fire:'Fire',jump:'Jump'}
+const names={swap:'Switch weapon',reload:'Reload',grenade:'Throw grenade',aim:'Scope',dash:'Speed',med:'Medkit',drink:'Boost drink',fire:'Fire',jump:'Jump'}
 export function mountTouch(root,pause,arsenal){
  const css=getComputedStyle(root),insets={}
  for(let k of ['left','right','top','bottom'])insets[k]=parseFloat(css.getPropertyValue('padding-'+k))||0

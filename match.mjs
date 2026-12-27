@@ -1,4 +1,4 @@
-import {dt,knife,gear,weapons,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=7'
+import {dt,knife,gear,weapons,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=8'
 const random=Math.random, pick=a=>a[Math.floor(random()*a.length)]
 const botNames=['Juno','Knox','Mako','Silva','Kite','Rei','Dune','Rook','Echo','Kuro','Nyx','Atlas']
 const graphs=[]
@@ -56,7 +56,7 @@ export function start(config,roster){
  for(let j=0;j<n;j++){
   let human=roster[j],kit=human?.kit??[0,1,2,0,3,1,0,2][j]
   let p={id:human?.id??(10000+j),name:human?.name??botNames[j],bot:!human,team:team?j%2:j,
-   finishes:human?.finishes,...weapons({kit,second:human?.second}),optic:human?.optic??0,skin:human?.skin??j%6,hold:0,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
+   character:human?(human.character===1?1:0):j%2,finishes:human?.finishes,...weapons({kit,second:human?.second}),optic:human?.optic??0,skin:human?.skin??j%6,hold:0,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
   spawn(game,p);game.players.push(p)
  }
  return game
@@ -76,7 +76,7 @@ function spawn(g,p){
  let w=g.config.mode===3?ladder[p.k%ladder.length]:p.kit
  Object.assign(p,loc,{yaw:Math.atan2(-loc.x,loc.z),pitch:0,vx:0,vy:0,vz:0,ground:true,aim:false,hp:100,
   weapon:w,slot:0,mag:guns[w].mag,ammo:[guns[w].mag,guns[p.second].mag,guns[4].mag],life:p.life+1,shield:g.tick<0?.65:1.6,
-  dash:0,burst:0,cool:0,reload:0,grenade:0,boost:0,med:1,drink:1,use:0,item:0,rounds:0,dead:0,killer:-1,last:-1000,fired:-1000,heat:0,botWindow:-1000,botDamage:0})
+  dash:0,burst:0,cool:0,reload:0,grenade:0,boost:0,med:1,drink:1,use:0,item:0,rounds:0,dead:0,killer:-1,last:-1000,fired:-1000,heat:0,headFall:false,drawTime:0,sinceShot:2,windup:0,botWindow:-1000,botDamage:0})
  g.brains.set(p.id,{think:0,goal:null,side:1,switch:0,target:-1,react:0,err:0,vertical:0})
 }
 // A bot commits to a short volley, then has to settle its aim again.
@@ -159,9 +159,9 @@ function hurt(g,p,q,n,head,weapon){
  g.events.push(['hit',p.id,q.id,value,head,q.hp])
  if(q.hp)return
  p.k++;p.streak++;p.best=Math.max(p.best,p.streak);if(head)p.heads++
- q.streak=0;q.d++;q.dead=2.65;q.killer=p.id
+ q.headFall=head;q.streak=0;q.d++;q.dead=2.65;q.killer=p.id
  if(g.config.mode===1)g.score[p.team]++
- if(g.config.mode===3){p.rounds=0;p.weapon=ladder[p.k%ladder.length];p.mag=guns[p.weapon].mag;p.reload=0;p.cool=.29;p.heat=0}
+ if(g.config.mode===3){p.drawTime=.23;p.rounds=0;p.weapon=ladder[p.k%ladder.length];p.mag=guns[p.weapon].mag;p.reload=0;p.cool=.29;p.heat=0}
  g.events.push(['kill',p.id,q.id,weapon,head,p.streak])
  if((!g.team&&p.k>=g.goal)||(g.config.mode===1&&g.score[p.team]>=g.goal)){
   g.over=true;g.winner=g.team?p.team:p.id
@@ -169,7 +169,7 @@ function hurt(g,p,q,n,head,weapon){
 }
 function slash(g,p,i){
  const blade=gear[knife]
- p.shield=0;p.fired=g.tick;p.cool=blade.rate;p.shots++
+ p.shield=0;p.fired=g.tick;p.sinceShot=0;p.cool=blade.rate;p.shots++
  g.events.push(['slash',p.id])
  // Sweep a short forward arc. Resolve one visible opponent against cover.
  let best=blade.range,victim
@@ -191,7 +191,7 @@ function shoot(g,p,i){
  let rewind=Math.min(12,Math.max(0,i.rewind||0))
  let past=g.history[g.history.length-1-rewind]||g.players
  let impacts=[],damage=new Map()
- p.mag--;p.cool+=a.rate;p.shield=0;p.fired=g.tick;p.shots+=a.pellets
+ p.mag--;p.cool+=a.rate;p.shield=0;p.fired=g.tick;p.sinceShot=0;p.shots+=a.pellets
  p.heat=Math.min(1,p.heat+.28)
  for(let j=0;j<a.pellets;j++){
   let r=Math.sqrt(random())*spread,t=random()*Math.PI*2
@@ -257,6 +257,7 @@ export function step(g,get){
    if(jump&&!p.ground&&p.vy>0)g.events.push(['jump',p.id])
   }else i={...empty(),yaw:p.yaw,pitch:p.pitch}
   p.shield=Math.max(0,p.shield-dt);p.grenade=Math.max(0,p.grenade-dt)
+  p.drawTime=Math.max(0,p.drawTime-dt);p.sinceShot=Math.min(2,p.sinceShot+dt)
   p.cool=Math.max(-.01,p.cool-dt);p.heat=Math.max(0,p.heat-dt*1.38)
   if(p.hp<100&&g.tick-p.last>390&&g.tick%4===0)p.hp++
   g.world.pads.forEach(([x,z],k)=>{
@@ -273,6 +274,14 @@ export function step(g,get){
     g.events.push([p.item===1?'heal':'boost',p.id]);p.item=0
    }
   }
+  if(!p.use&&(i.act&16)&&!p.grenade&&g.config.mode!==3){
+   p.grenade=12;p.shield=0;p.windup=11;p.rounds=0;p.reload=0;p.cool=Math.max(.36,p.cool)
+   g.events.push(['toss',p.id])
+  }
+  if(p.windup){
+   if(!--p.windup)g.bombs.push({id:p.id,x:p.x,y:p.y+1.45,z:p.z,vx:sin(p.yaw)*cos(p.pitch)*17,vy:4.2+sin(p.pitch)*17,vz:-cos(p.yaw)*cos(p.pitch)*17,fuse:80})
+   continue
+  }
   if(!p.use&&!i.fire){
    if(i.act&32&&p.med&&p.hp<100){p.use=1.5;p.item=1}
    else if(i.act&64&&p.drink&&!p.boost){p.use=.78;p.item=2}
@@ -283,17 +292,12 @@ export function step(g,get){
    let next=i.slot>=1&&i.slot<=4?i.slot-1:(p.slot+1)%4
    if(next!==p.slot){
     if(p.weapon!==knife)p.ammo[p.slot]=p.mag
-    p.slot=next
+    p.drawTime=.23;p.slot=next
     p.weapon=[p.kit,p.second,4,knife][next]
     p.mag=p.ammo[next]??0;if(p.weapon===knife)p.aim=false
     p.rounds=0;p.reload=0;p.heat=0;p.cool=Math.max(.23,p.cool)
     g.events.push(['swap',p.id])
    }
-  }
-  if(i.act&16&&!p.grenade&&g.config.mode!==3){
-   p.grenade=12;p.shield=0
-   g.bombs.push({id:p.id,x:p.x,y:p.y+1.45,z:p.z,vx:sin(p.yaw)*cos(p.pitch)*17,vy:4.2+sin(p.pitch)*17,vz:-cos(p.yaw)*cos(p.pitch)*17,fuse:80})
-   g.events.push(['toss',p.id])
   }
   if(p.weapon===knife){
    if(i.fire&&p.cool<=0)slash(g,p,i)

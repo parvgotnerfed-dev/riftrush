@@ -261,3 +261,36 @@ select{color-scheme:dark}option{background:#1d2734}
  #touch .chooser{padding:2px;gap:2px}
  #touch .chooser button{height:40px}
 }
+
+/* Distinct Solo and Teams groups, with a single label for each pair. */
+.formats{display:grid;grid-template-columns:1fr 1fr;gap:28px;position:relative}
+.formats:before{content:"";position:absolute;left:50%;width:1px;top:3px;bottom:3px;background:#b3c6e048}
+.formats section{min-width:0}
+.formats small{display:block;margin:0 0 6px 5px;color:#c9d9ea}
+.modes .formats .segment{display:flex}
+.operators{display:flex;gap:8px;margin-bottom:12px}
+.operators .choice{flex:1;flex-direction:row;min-width:0;padding:0 6px;gap:7px;font-size:15px;font-weight:800;overflow:hidden}
+.operators .choice span{display:flex;align-items:center;gap:10px}
+.operators .choice:last-child{color:#ffae80}
+.panel canvas{position:static;touch-action:pan-y}
+.operators canvas{width:54px;height:54px}
+.gun canvas{display:block;width:100%;height:47px;object-fit:contain;filter:drop-shadow(0 3px 3px #0006)}
+.weapons .gun{background:linear-gradient(155deg,#899bb044,#41557533)}
+.weapons .gun.selected{background:linear-gradient(155deg,#ff996450,#ad3f1e38)}
+.gun span{width:100%}
+.finishes .selected .paint{background-size:180% 100%;animation:polish 3s linear infinite alternate}
+@keyframes polish{to{background-position:100% 0}}
+@media(max-width:620px),(orientation:landscape) and (max-height:550px){
+ .formats{grid-template-columns:1fr;gap:6px}
+ .formats:before{display:none}
+ .formats section{display:grid;grid-template-columns:47px 1fr;align-items:center}
+ .formats section+section{border-top:1px solid #b3c6e044;padding-top:6px}
+ .formats section small{margin:0;font-size:10px}
+ .modes .formats .pick{font-size:13px;min-height:33px;padding:6px 1px}
+ .operators{gap:5px;margin-bottom:7px}
+ .operators .choice{font-size:13px;padding:0!important;gap:2px}
+ .operators .choice span{gap:4px}
+ .operators canvas{width:42px;height:42px}
+ .operators svg{display:none}
+ .gun canvas{height:33px}
+}

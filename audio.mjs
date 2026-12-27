@@ -1,12 +1,85 @@
 // Original procedural sounds. No samples or remote audio.
-import {family,cos,sin,hypot,clamp} from './arena.mjs?v=7'
+import {cos,sin,hypot,clamp} from './arena.mjs?v=8'
+// Resonance, transient width, open-air decay, high-frequency energy, output,
+// then the times of the mechanical return or manual cycling sounds.
+const reports=[
+ [139,.027,.46,.85,.95,[.023,.048]], // M4A1
+ [176,.019,.29,.69,.75,[.015,.036]],
+ [94,.059,.81,.58,1.16,[.265,.31,.47,.51]],
+ [74,.049,1.45,1.06,1.35,[.34,.42,.69,.76]], // AWM
+ [124,.032,.4,.58,.91,[.019,.064]],
+ [159,.024,.52,1,.93,[.026,.054]],
+ [105,.039,.59,.77,1.03,[.017,.038,.061]],
+ [99,.04,.83,.95,1.15,[.037,.086]]
+]
+// Bake and reuse a single buffer per weapon. Short reflections overlap across
+// a burst without creating a separate audio graph for every sound layer.
+export function report(rate,id){
+ const [hz,width,duration,air,,cycle]=reports[id]
+ const a=new Float32Array(Math.ceil(rate*duration))
+ let bass=0,mid=0,phase=0,peak=0
+ const noise=()=>Math.random()*2-1
+ for(let j=0;j<a.length;j++){
+  const t=j/rate,n=noise()
+  bass+=.047*(n-bass);mid+=.29*(n-mid)
+  phase+=6.283*hz*(.67+1.82*Math.exp(-t/.009))/rate
+  const snap=air*(n-mid)*Math.exp(-t/(width*.26))
+  const body=(.45*sin(phase)+2.8*bass+1.08*mid)*Math.exp(-t/width)
+  const rumble=(bass*1.42+mid*.18)*Math.exp(-5*t/duration)
+  a[j]=Math.tanh(1.32*(snap+body+rumble))*Math.min(1,j/(rate*.00032))
+ }
+ // Band-limited reflections. Longer reports throw further, later echoes.
+ for(let [at,gain] of [[.034,.27],[.086,.17],[.16,.13],[.29,.081],[.48,.047]]){
+  let delay=Math.round(rate*(.021+duration*at)),low=0
+  for(let j=delay;j<a.length;j++){
+   low+=.26*(a[j-delay]-low)
+   a[j]+=low*gain
+  }
+ }
+ for(const [i,at] of cycle.entries()){
+  const start=Math.round(rate*at),manual=at>.2
+  let last=0
+  for(let j=start;j<Math.min(a.length,start+rate*.072);j++){
+   const t=(j-start)/rate,n=noise()
+   const click=(n-last)*.39+sin(t*(i%2?7300:12300))*.19+sin(t*2520)*.37
+   a[j]+=click*(manual?.5:.28)*Math.exp(-t/(manual?.012:.006))
+   if(manual&&!(i%2))a[j]+=n*.12*sin(t*43)
+   last=n
+  }
+ }
+ for(let v of a)peak=Math.max(peak,Math.abs(v))
+ for(let j=0;j<a.length;j++)a[j]*=.91/peak*Math.min(1,(a.length-j)/(.025*rate))
+ return a
+}
+function sample(ctx,rate,data){
+ const buffer=ctx.createBuffer(1,data.length,rate)
+ buffer.getChannelData(0).set(data)
+ return buffer
+}
+// Warm the bank off the render thread while the player is in the menu.
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
+ self.onmessage=({data:rate})=>{
+  for(let id=0;id<reports.length;id++){
+   const wave=report(rate,id)
+   self.postMessage({id,wave},[wave.buffer])
+  }
+  self.close()
+ }
+}
 export class Sound{
- constructor(opt){this.opt=opt;this.playing=false;this.beat=0}
+ constructor(opt){this.opt=opt;this.playing=false;this.beat=0;this.bank=[]}
  wake(){
   if(!window.AudioContext)return
   if(!this.ctx){
    const c=this.ctx=new AudioContext(),out=this.out=c.createGain(),comp=c.createDynamicsCompressor()
    out.connect(comp);comp.connect(c.destination);comp.threshold.value=-16;comp.ratio.value=6
+   this.rate=Math.min(c.sampleRate,44100)
+   try{
+    const worker=new Worker(import.meta.url,{type:'module'})
+    worker.onmessage=({data:{id,wave}})=>{this.bank[id]??=sample(c,this.rate,wave)}
+    worker.onerror=()=>worker.terminate()
+    worker.postMessage(this.rate)
+   }catch{} // Without module workers, synthesize each sound on first use.
    this.noise=c.createBuffer(1,c.sampleRate*2,c.sampleRate)
    let a=this.noise.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
    let echo=this.echo=c.createDelay(),g=c.createGain(),filter=c.createBiquadFilter()
@@ -65,25 +138,22 @@ export class Sound{
   if(k==='slash'){s('band',750,4700,.13,.49);n(3200,180,.22,.31,.036);return}
   if(this.opt.touch&&me){
    if(k==='step'){if(distance<11)n(610,90,.119,.4);return}
-   if(k==='shot'&&distance>14){n(1800,98,.24,.87);return}
   }
   if(k==='shot'){
-   // Initial crack, barrel report, reflections and nearby action noise.
-   let kind=family[w],pitch=[1,1.08,1,.92,1,1.07,.85,1.18][w]*(.96+Math.random()*.08)
-   let body=[150,206,104,96,178][kind]*pitch,tail=[.36,.24,.57,.78,.29][kind]/pitch
-   let brightness=pitch/(1+distance*.055),power=[.88,.67,1,1,.78][kind]
-   m*=power
-   this.voice('noise',Math.min(14500,11800*brightness),980,.046,.79*m,0,pan,false,.0006)
-   if(this.opt.touch&&me){n(body*7,85,tail,.95,.005);return}
-   s('band',body*14,body*3,.108,.61,.003)
-   n(body*7,85,tail,.97,.005)
-   t(body,42,tail*.61,.41,.002)
-   n(1420*brightness,170,tail*1.45,.34,.04+Math.random()*.023,true)
-   if(!me){
-    let cycle=w===2?.26:w===3?.39:.022+Math.random()*.015
-    s('band',4300*pitch,1160,.058,.21,cycle)
-    s('band',1650*pitch,570,.064,.17,cycle+(cycle>.2?.16:.019))
+   if(!reports[w]||m<.004)return
+   const ctx=this.ctx,src=ctx.createBufferSource(),level=ctx.createGain()
+   src.buffer=this.bank[w]??=sample(ctx,this.rate,report(this.rate,w))
+   src.playbackRate.value=.972+Math.random()*.056
+   level.gain.value=m*reports[w][4]
+   let end=src
+   if(distance>4){
+    let filter=ctx.createBiquadFilter()
+    filter.frequency.value=13500/(1+distance*.17)
+    end=end.connect(filter)
    }
+   if(pan){let stereo=ctx.createStereoPanner();stereo.pan.value=pan;end=end.connect(stereo)}
+   end.connect(level).connect(this.out)
+   src.start()
   }else if(k==='blast'){
    m=Math.min(.96,m*2.25)
    n(8300,480,.135,.97);t(122,27,.7,.76)
@@ -92,7 +162,13 @@ export class Sound{
   }
   else if(k==='step'){n(630,80,.125,.34);n(3300,370,.099,.104,.023);t(125,44,.085,.127)}
   else if(k==='jump'||k==='toss'){n(640,2150,.25,.22);t(71,175,.2,.12)}
-  else if(k==='dash'){n(4100,225,.49,.61,0,true);s('triangle',427,38,.41,.24)}
+  else if(k==='dash'){
+   n(2500,180,.52,.36);s('band',560,1680,.34,.27,.012)
+   for(let [j,at] of [0,.122,.266].entries()){
+    t(130-j*7,48,.129,.3,at);n(940,115,.145,.57,at)
+    n(4400,650,.115,.19,at+.018)
+   }
+  }
   else if(k==='reload'||k==='swap'||k==='ready'){n(7400,880,.11,.43);t(480,135,.074,.17);n(4500,360,.167,.29,.112);t(220,81,.09,.16,.128)}
   else if(k==='sip'){for(let i=0;i<3;i++){t(214,435,.14,.24,i*.17);n(1400,260,.21,.18,i*.17)}}
   else if(k==='wrap'){n(3900,240,.39,.17);n(3100,550,.31,.16,.45)}
@@ -101,6 +177,10 @@ export class Sound{
   else if(k==='bounce'){t(1060,540,.145,.22);n(2700,440,.096,.28)}
   else if(k==='hit'){n(8600,2900,.079,.41);t(w?1720:920,w?2430:570,.085,.23)}
   else if(k==='hurt'){t(159,38,.27,.52);n(1500,140,.22,.36)}
+  else if(k==='precision'){
+   t(196,43,.36,.53);s('band',5400,1450,.115,.47)
+   t(2450,2380,.42,.17,.031,true);t(1290,1250,.47,.22,.055)
+  }
   else if(k==='kill'){t(174,39,.46,.56);[550,825,1100].forEach((f,j)=>s('triangle',f,f,.34,.32,j*.047,true))}
   else if(k==='dead'){n(1600,96,.89,.53);s('triangle',230,29,.82,.48,0,true)}
   else if(k==='win'||k==='loss'){(k==='win'?[220,330,440,554,660,880]:[330,294,247,165]).forEach((f,j)=>s('triangle',f,f,1.07,.34,j*.14,true))}

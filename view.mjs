@@ -1,7 +1,10 @@
-import {sprite} from './effects.mjs?v=7'
+import {sprite} from './effects.mjs?v=8'
 import * as T from './engine.js'
-const {mergeGeometries}=T
-import {paints,receiver,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=7'
+import {group,mesh,flat,builder} from './geometry.mjs?v=8'
+import {weapon,runner,pose,animateFinish,prop} from './models.mjs?v=8'
+export {weapon,runner}
+import {shoulder,gestures} from './camera.mjs?v=8'
+import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=8'
 const TAU=Math.PI*2,V=(...a)=>new T.Vector3(...a)
 const palettes=[
  {sky:'#4596d9',haze:'#ffe9c7',fog:'#f4d4b8',floor:'#c6b7a1',line:'#f8eee2',body:'#eadcca',dark:'#425365',trim:'#ff5724',alt:'#248ca2',rock:'#b46b4b',shadow:'#474969'},
@@ -9,11 +12,6 @@ const palettes=[
  {sky:'#598dc3',haze:'#d1f6ff',fog:'#e0efff',floor:'#dae7eb',line:'#8298ae',body:'#c5d8ea',dark:'#364661',trim:'#ffc12d',alt:'#3268b7',rock:'#97b1c8',shadow:'#596d9a'}
 ]
 const black='#141b28',steel='#3d4b5d',silver='#8794a1',ivory='#f4ebd7',light='#9afbff'
-function group(parent,x=0,y=0,z=0){let g=new T.Group();g.position.set(x,y,z);parent?.add(g);return g}
-function mesh(parent,geometry,material,x=0,y=0,z=0){
- let o=new T.Mesh(geometry,material);o.position.set(x,y,z);parent.add(o);return o
-}
-function flat(color,extra){return new T.MeshBasicMaterial({color,...extra})}
 function tex(size,h,draw){
  let el=document.createElement('canvas');el.width=size;el.height=h
  draw(el.getContext('2d'),size,h);let t=new T.CanvasTexture(el);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t
@@ -21,50 +19,6 @@ function tex(size,h,draw){
 function plane(parent,map,w,h,x,y,z,yaw=0,alpha=false){
  let m=mesh(parent,new T.PlaneGeometry(w,h),flat('white',{map,transparent:alpha,depthWrite:!alpha}),x,y,z)
  m.rotation.y=yaw;return m
-}
-// Batch each rigid part into one draw call, with face colours baked into the mesh.
-function builder(parent,cell=0,night=false){
- // Keep nearby static geometry together so Three can discard whole off-camera
- // sections. A single rigid model (e.g. a weapon) still uses one batch per material.
- const buckets=new Map()
- function put(geo,c,x,y,z,rx=0,ry=0,rz=0,glow=false){
-  if(geo.index)geo=geo.toNonIndexed()
-  geo.rotateX(rx);geo.rotateZ(rz);geo.rotateY(ry);geo.translate(x,y,z)
-  let shade=new T.Color(c),a=new Float32Array(geo.attributes.position.count*3)
-  // Mobile scenery is rigid. Bake sunlight into vertex colors once, including
-  // the emissive details in the same draw call as the surrounding surfaces.
-  if(cell){
-   const n=geo.attributes.normal
-   for(let i=0,j=0;j<n.count;j++,i+=3){
-    const y=n.getY(j),sun=Math.max(0,(-.58*n.getX(j)+y-.37*n.getZ(j))*.824)
-    const k=glow?1:.53+.102*y+.72*sun
-    a[i]=shade.r*k*(night&&!glow?.81:1)
-    a[i+1]=shade.g*k*.97
-    a[i+2]=shade.b*k*(night&&!glow?1.14:.92)
-   }
-   geo.deleteAttribute('normal');glow=true
-  }else for(let i=0;i<a.length;i+=3)shade.toArray(a,i)
-  geo.setAttribute('color',new T.BufferAttribute(a,3));geo.deleteAttribute('uv')
-  let key=0
-  if(cell){
-   // Group the distant skyline by direction to keep draw calls bounded.
-   key=x*x+z*z>4*cell*cell?1000+Math.floor(Math.atan2(x,z)*8/TAU)
-    :Math.floor(x/cell)*100+Math.floor(z/cell)
-  }
-  if(!buckets.has(key))buckets.set(key,[[],[]])
-  buckets.get(key)[glow?1:0].push(geo)
- }
- function box(c,x,y,z,w,h,d,...a){put(new T.BoxGeometry(w,h,d),c,x,y,z,...a)}
- function tube(c,x,y,z,r,h,n=10,rx=0,ry=0,rz=0,r2=r,glow=false){put(new T.CylinderGeometry(r,r2,h,n,1,false),c,x,y,z,rx,ry,rz,glow)}
- function finish(){
-  let lit,bright
-  for(let [parts,glows] of buckets.values()){
-   if(parts.length)mesh(parent,mergeGeometries(parts),lit??=new T.MeshLambertMaterial({vertexColors:true,flatShading:true}))
-   if(glows.length)mesh(parent,mergeGeometries(glows),bright??=flat('white',{vertexColors:true}))
-  }
-  return parent
- }
- return {box,tube,put,finish}
 }
 function deck(world,pal,mobile){
  const size=mobile?1024:2048
@@ -225,163 +179,6 @@ function scenery(scene,world,mobile){
  return p
 }
 
-// The weapon and hands live in a separate depth pass so walls cannot clip through them.
-function blade(){
- const g=group(),{box,tube,put,finish}=builder(g)
- box(steel,.115,-.14,.077,.153,.164,.39,-.41,.45)
- box(black,.018,-.075,-.055,.14,.144,.18,-.25)
- box('#ff6938',.1,-.126,.07,.17,.177,.044,-.41,.45)
- for(let j=0;j<4;j++)box(steel,-.035,-.12+j*.032,-.099,.068,.028,.109)
- tube(black,0,-.056,-.077,.032,.259,10,-.33)
- box(silver,0,.063,-.116,.143,.019,.066,-.33)
- // Faceted spear point with a bright edge and dark fuller.
- const geo=new T.CylinderGeometry(.001,.046,.323,4)
- geo.scale(1,1,.28)
- put(geo,'#c5d9e9',0,.213,-.168,-.33)
- box('#354255',0,.141,-.132,.008,.146,.008,-.33)
- for(let j=0;j<4;j++)box('#7b8996',.04-.003*j,.07+j*.017,-.119-j*.006,.012,.008,.016,-.33)
- box('#ff713d',0,.065,-.095,.082,.022,.028,-.33)
- g.userData.end=-.24
- return finish()
-}
-export function weapon(w,skin,arms=true){
- if(w===knife)return blade()
- const id=w;w=family[w]
- const g=group(),{box,tube,finish}=builder(g),trim=paints[id][skin],sniper=w===3,pistol=w===4,shotgun=w===2,smg=w===1
- let len=[.61,.46,.56,.78,.32,.69,.72,.66][id],body=receiver[skin]
- let barrel=(c,z,r,l,y=0,x=0)=>tube(c,x,y,z,r,l,12,Math.PI/2)
- box(black,0,0,-len/2,.137,.15,len)
- box(body,0,.021,-len*.45,.15,.115,len*.88)
- box(steel,0,-.065,-len*.55,.139,.064,len*.84)
- box(black,0,.005,-.025,.148,.15,.084)
- box(trim,0,.028,-.082,.157,.117,.058)
- box(black,0,-.128,-.121,.085,.18,.081,-.25)
- box(steel,0,.084,-len/2,.089,.028,len*.9)
- for(let i=0;i<len*22;i++)box(black,0,.101,-.046-i*.04,.095,.014,.017)
- if(!pistol&&!shotgun&&id!==6){
-  box(steel,0,-.158,-.257,.09,.235,.105,.19)
-  box(black,0,-.243,-.275,.098,.074,.112,.19)
-  box(trim,0,-.207,-.27,.093,.034,.11,.19)
- }
- if(!pistol){
-  box(black,0,-.055,.092,.113,.14,.191)
-  box(steel,0,-.047,.181,.121,.135,.069)
- }
- for(let s of [-1,1]){
-  box(trim,s*.077,.002,-len*.64,.01,.032,len*.5)
-  for(let i=0;i<(smg?3:5);i++)box(steel,s*.077,.05,-len*.82+i*.037,.01,.034,.018,-.32)
-  box(black,s*.076,.028,-len*.33,.015,.034,.079)
-  box('#6ffbff',s*.086,.028,-len*.33,.004,.011,.054,0,0,0,true)
-  for(let i=0;i<3;i++)box(trim,s*.077,.009,-.094-i*.024,.012,.093,.013,-.31)
- }
- let end=len+(sniper?.29:pistol?.04:.16)
- barrel(steel,-(len+end)*.5,.044,end-len+.06)
- barrel(black,-end,.057,.114);barrel(trim,-end+.044,.059,.022)
- if(shotgun){
-  barrel(steel,-.57,.053,.36,-.087)
-  box(trim,0,-.093,-.48,.152,.115,.186)
-  for(let i=0;i<6;i++)box(black,0,-.113,-.412-i*.027,.165,.081,.012)
- }else if(sniper){
-  barrel(steel,-.48,.073,.33);barrel(black,-.29,.076,.045)
-  barrel(black,-.23,.096,.34,.195);barrel(trim,-.08,.103,.033,.195)
-  barrel('#233848',-.047,.095,.04,.195);barrel('#3f879e',-.023,.075,.014,.195)
-  box(black,0,.108,-.226,.075,.075,.211);tube(black,0,.295,-.21,.044,.04,10)
- }else{
-  let h=pistol?.122:.202
-  for(let s of [-1,1])box(black,.061*s,(h+.09)*.5,-.134,.018,h-.073,.069)
-  box(black,0,h+.005,-.134,.132,.018,.069)
-  for(let s of [-1,1])box('#ff622e',s*.061,h-.04,-.098,.009,.018,.005,0,0,0,true)
- }
- if(!pistol){
-  box(black,0,.018,.02,.119,.079,.014)
-  for(let j=0;j<5;j++)box(j===0?trim:light,(j-2)*.017,.023,.029,.009,.029,.005,0,0,0,true)
- }
- if(id===6){
-  box(steel,0,-.17,-.26,.211,.19,.18)
-  box(trim,0,-.17,-.26,.213,.038,.185)
-  for(let j=0;j<6;j++)barrel('#b59351',-.218,.014,.13,.062,-.084-j*.022)
- }
- if(id===5){
-  box(black,0,.184,-.23,.064,.028,.26)
-  box(steel,0,.14,-.35,.065,.085,.025)
- }
- if(pistol)box(body,0,.06,-.155,.142,.07,.305)
- // Six finishes per receiver. Vary the pattern along the rail by model.
- for(let j=0;j<3+skin;j++){
-  const z=-.114-(j+.25)*(len-.16)/(3+skin)
-  const paint=skin===5?(j%2?trim:'#1b2230'):j%3===1?body:trim
-  box(paint,0,.086,z,.146,.009,.013+id*.001,0,skin===3?.24:0)
-  for(let side of [-1,1])box(paint,side*.08,.023,z,.009,.086,.012,skin*.15-.56)
- }
- if(id===7)barrel(black,-end,.072,.35)
- for(let sign of [-1,1]){
-  box(steel,sign*.062,.068,-.044,.019,.029,.09,0,0,sign*.7)
-  box(silver,sign*.062,.03,.02,.008,.008,.006)
-  box(steel,sign*.062,-.012,.02,.008,.008,.006)
- }
- if(arms){
-  if(!pistol){
-   let z=smg?-.36:-.443
-   box(black,-.185,-.251,z+.227,.135,.16,.54,-.54,-.41)
-   box(body,-.19,-.25,z+.225,.15,.17,.26,-.54,-.41)
-   box(trim,-.159,-.194,z+.141,.159,.18,.061,-.54,-.41)
-   box(steel,-.081,-.115,z,.151,.16,.179,-.18)
-   for(let j=0;j<4;j++)box(black,-.107,-.066,z+.058-j*.04,.064,.119,.035,.08,0,-.2)
-   box(steel,-.115,-.006,z+.06,.054,.063,.131,-.34)
-  }
-  box(black,.049,-.143,-.08,.147,.137,.18)
-  box(steel,.119,-.18,.089,.162,.183,.375,-.39,.37)
-  box(trim,.112,-.17,.057,.18,.191,.062,-.39,.37)
-  box(body,.146,-.209,.167,.19,.201,.175,-.39,.37)
- }
- g.userData.end=-end-(id===7?.18:.06)
- return finish()
-}
-export function runner(scene,color){
- const root=group(scene),body=group(root,0,1.02,0)
- let {box,tube,finish}=builder(body)
- box(black,0,.133,0,.529,.69,.36)
- box(steel,0,.183,.173,.455,.61,.235)
- box(color,0,.285,-.055,.61,.344,.415,-.14)
- box(black,0,.39,-.245,.352,.16,.083)
- box(light,0,.385,-.291,.224,.05,.018,0,0,0,true)
- box(steel,0,-.035,0,.56,.15,.438)
- tube(black,0,.626,0,.237,.43,8);tube(ivory,0,.777,.009,.237,.192,8,0,0,0,.268)
- box(black,0,.683,-.14,.471,.154,.204)
- box('#ff4620',0,.696,-.245,.417,.071,.022,0,0,0,true)
- box(color,0,.46,0,.538,.12,.479)
- box(color,-.26,.383,.38,.152,.125,.649,.32,-.23)
- for(let s of [-1,1]){
-  box(color,.353*s,.292,-.018,.202,.268,.365,.38,0,.18*s)
-  box(black,.322*s,.164,-.213,.159,.193,.359,-.36,-s*.38)
-  box(ivory,.326*s,.312,.006,.225,.133,.35)
-  box(steel,s*.233,.656,.03,.065,.215,.173)
-  box(black,s*.184,.003,-.201,.103,.223,.118)
- }
- let held=builder(group(body)),bladeHand=builder(group(body))
- bladeHand.box(silver,.29,.33,-.56,.045,.07,.41,-.51)
- bladeHand.box(black,.29,.22,-.385,.068,.082,.185)
- const melee=bladeHand.finish()
- held.box(black,.124,.24,-.458,.137,.174,.703)
- held.box(steel,.124,.287,-.56,.14,.138,.472)
- held.tube(black,.124,.287,-.899,.059,.23,8,Math.PI/2)
- held.box(color,.124,.295,-.632,.151,.092,.16)
- const rifle=held.finish()
- finish()
- let legs=[-1,1].map(s=>{
-  let g=group(root,.169*s,.888,0),b=builder(g)
-  b.box(steel,0,-.195,0,.227,.432,.246)
-  b.box(black,0,-.536,0,.207,.532,.221)
-  b.box(color,0,-.441,-.089,.22,.205,.168)
-  b.box(ivory,0,-.641,-.052,.215,.15,.165)
-  b.box(black,0,-.79,-.044,.24,.18,.362);return b.finish()
- })
- let ring=mesh(root,new T.RingGeometry(.5,.56,32),flat('#9ffaff',{side:T.DoubleSide}),0,.02,0)
- ring.rotation.x=-Math.PI/2
- let shadow=mesh(root,new T.CircleGeometry(.57,12),flat('#191931',{transparent:true,opacity:.36,depthWrite:false}),0,.016,0)
- shadow.rotation.x=-Math.PI/2
- return {root,body,legs,ring,shadow,rifle,melee}
-}
 function dispose(root){
  let seen=new Set()
  root.traverse(m=>{
@@ -397,15 +194,19 @@ export class View{
   this.hands=new T.Scene()
   this.hands.add(new T.HemisphereLight('#ffffff','#b4afc4',1.88))
   let l=new T.DirectionalLight('#fff0cc',2.38);l.position.set(-1,2,1);this.hands.add(l)
+  this.tools={}
+  for(let k of ['toss','wrap','sip']){
+   const item=this.tools[k]=prop(k);item.visible=false;this.hands.add(item)
+  }
   this.flareMap=new T.CanvasTexture(sprite('flash'));this.flareMap.colorSpace=T.SRGBColorSpace
   this.flash=mesh(this.hands,new T.PlaneGeometry(),flat('white',{map:this.flareMap,transparent:true,depthWrite:false}))
   this.glow=new T.PointLight('#ff9a40',0,1.6);this.hands.add(this.glow)
  }
  setup(g,opt={}){
-  this.mobile=!!opt.touch
+  this.mobile=!!opt.touch;this.third=!!opt.third;this.boom=2.4;this.reticle=null;this.lastKey=null
   if(this.scene)dispose(this.scene)
   this.scene=new T.Scene();this.avatars=new Map();this.fx=[];this.t=0;this.recoil=0;this.zoom=0;this.shake=0;this.walk=0;this.lean=0
-  this.slashTime=0;this.flashTime=this.throwTime=this.swapTime=0
+  this.slashTime=0;this.flashTime=0
   this.flame=new T.PointLight('#ff8431',0,10)
   if(!this.mobile)this.scene.add(this.flame)
   this.sprites={}
@@ -463,23 +264,21 @@ export class View{
   o.visible=true;o.position.set(x,y,z)
   o.userData={size,time,age:0,spin:Math.random()*TAU,dx:drift*(Math.random()-.5),dz:drift*(Math.random()-.5)}
  }
- shot(w){this.flashTime=.055;this.flashSize=[.32,.235,.44,.49,.21][family[w]]*(.82+Math.random()*.34)
+ shot(w){this.flashTime=.055;this.flashSize=[.21,.16,.31,.37,.16][family[w]]*(.82+Math.random()*.34)
   this.flash.rotation.z=Math.random()*TAU;this.recoil=[.62,.46,1.45,1.8,.95][family[w]]}
  event(e,players,id){
   let [k,a,b,c]=e,p=players.find(o=>o.id===a),q=players.find(o=>o.id===b)
   if(k==='slash'&&a===id)this.slashTime=.34
   if(k==='shot'&&p){
    let right=sin(p.yaw),forward=-cos(p.yaw)
-   if(a!==id)this.puff('flash',p.x+right*.92-forward*.22,p.y+1.32+sin(p.pitch)*.92,p.z+forward*.92+right*.22,.76,.07)
+   if(a!==id||this.third)this.puff('flash',p.x+right*.92-forward*.22,p.y+1.32+sin(p.pitch)*.92,p.z+forward*.92+right*.22,.76,.07)
    for(let j=0;j<(this.mobile?Math.min(2,c.length):c.length);j++){
     const end=c[j]
     this.particle(a===id?'#fff3a2':'#ff8545',p.x+right*.82-forward*.22,p.y+1.32+sin(p.pitch)*.82,p.z+forward*.82+right*.22,.011,.055,0,0,0,end)
     if(!this.mobile||a===id&&j===0)this.burst(...end,'#ffac53',3,3)
    }
   }
-  if(k==='kill'&&q)this.burst(q.x,q.y+1,q.z,'#ff4f28',32,9)
-  if(k==='toss'&&a===id)this.throwTime=.37
-  if(k==='swap'&&a===id)this.swapTime=.225
+  if(k==='kill'&&q)this.burst(q.x,q.y+(e[4]?1.72:1.18),q.z,e[4]?'#ffca54':'#e2c39a',9,3)
   if(k==='blast'){
    this.flame.position.set(a,b+.45,c);this.flame.intensity=58
    this.puff('flash',a,b+.18,c,6,.15)
@@ -502,18 +301,23 @@ export class View{
    this.w=w;this.h=h;this.ratio=ratio;this.r.setSize(Math.round(w*ratio),Math.round(h*ratio),false)
    cam.aspect=this.handCam.aspect=w/h;this.handCam.updateProjectionMatrix()
   }
-  const aim=p.aim&&!p.reload&&!p.use&&p.hp>0,scope=(p.optic>=2||family[p.weapon]===3)&&aim
+  const act=gestures(p)
+  const aim=p.aim&&!act.toss&&!act.swap&&!p.reload&&!p.use&&p.hp>0,scope=(p.optic>=2||family[p.weapon]===3)&&aim
   this.zoom+=((aim?1:0)-this.zoom)*(1-Math.exp(-dt*19))
   const speed=Math.min(1,hypot(p.vx,p.vz)/6.4),motion=opt.motion?1:0
   let a=p.yaw,pitch=p.pitch,shake=this.shake*motion
   this.walk+=dt*speed*13;this.lean+=((p.vx*cos(a)+p.vz*sin(a))*.003-this.lean)*Math.min(1,dt*9)
   let bob=sin(this.walk)*speed*motion*(p.ground?1:0)
-  cam.position.set(p.x,p.y+1.55+bob*.033,p.z)
+  const offset=shoulder(g,p,this,dt,opt.third)
+  this.third=!!offset
+  if(offset)cam.position.set(offset.x,offset.y+bob*.014,offset.z)
+  else cam.position.set(p.x,p.y+1.55+bob*.022,p.z)
   cam.rotation.set(pitch+this.recoil*.017*motion+(Math.random()-.5)*shake*.22,-a,-this.lean*motion,'YXZ')
   cam.fov=opt.fov-this.zoom*(p.optic?opt.fov-[0,43,25,16][p.optic]:family[p.weapon]===3?opt.fov-24:17)+(p.burst?9:0)*motion
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
+  this.reticle=offset?this.project(...offset.target):null
   this.shake=Math.max(0,this.shake-dt)
-  this.recoil*=Math.exp(-dt*13);this.throwTime=Math.max(0,this.throwTime-dt);this.swapTime=Math.max(0,this.swapTime-dt)
+  this.recoil*=Math.exp(-dt*13)
   this.flame.intensity*=Math.exp(-dt*15)
   for(let kind in this.sprites)for(let o of this.sprites[kind])if(o.visible){
    const u=o.userData,f=u.age/u.time,smoke=kind==='smoke'
@@ -525,17 +329,17 @@ export class View{
   }
   for(let av of this.avatars.values())av.root.visible=false
   for(let q of g.players){
-   if(q.id===p.id||!q.hp)continue
-   if(this.mobile){
-    const dx=q.x-p.x,dz=q.z-p.z
-    if(dx*sin(a)-dz*cos(a)<-1.6&&Math.abs(pitch)<.55)continue
+   if(q.id===p.id&&!offset||!q.hp&&q.dead<1.74)continue
+   if(q.id!==p.id){
+    const dx=q.x-cam.position.x,dz=q.z-cam.position.z
+    if(dx*sin(a)-dz*cos(a)<-1.65&&Math.abs(pitch)<.55)continue
+    if(this.mobile&&dx*dx+dz*dz>36&&!sight(g.world,p,q)&&
+     !sight(g.world,{x:cam.position.x,y:cam.position.y-1.5,z:cam.position.z},{x:q.x,y:q.y+.32,z:q.z}))continue
    }
-   if(!this.avatars.has(q.id))this.avatars.set(q.id,runner(this.scene,g.team?(q.team?'#00aeff':'#ff581d'):colors[q.skin]))
-   let av=this.avatars.get(q.id),step=sin(t*13+q.id)*Math.min(1,hypot(q.vx,q.vz)/6)
-   av.melee.visible=q.weapon===knife;av.rifle.visible=!av.melee.visible
-   av.root.visible=true;av.root.position.set(q.x,q.y,q.z);av.root.rotation.y=-q.yaw
-   av.legs[0].rotation.x=step*.62;av.legs[1].rotation.x=-step*.62;av.body.position.y=1.02+Math.abs(step)*.047
-   av.body.rotation.x=q.pitch*.68;av.ring.visible=q.shield>0;av.shadow.position.y=.018-q.y
+   if(!this.avatars.has(q.id))this.avatars.set(q.id,runner(this.scene,g.team?(q.team?'#00aeff':'#ff581d'):colors[q.skin],q.character,q.id===id))
+   const av=this.avatars.get(q.id)
+   av.root.visible=true
+   pose(av,q,t,dt,gestures(q),opt.motion)
   }
   this.kits.forEach((k,j)=>{k.visible=!g.kits[j];k.children[1].rotation.y=t*1.7;k.children[1].position.y=.72+sin(t*3.2)*.12})
   this.orbs.forEach((o,j)=>{let b=g.bombs[j];o.visible=!!b;if(b){o.position.set(b.x,b.y,b.z);o.rotation.x=b.fuse*.21;o.children[1].material.color.set(b.fuse%12<6?'#ff370a':'#ffed79')}})
@@ -548,15 +352,37 @@ export class View{
   }
   this.r.clear();this.r.render(this.scene,cam)
   let flash=this.flashTime/.055;this.flashTime=Math.max(0,this.flashTime-dt)
-  if(scope&&this.zoom>.87)return
+  if(offset||scope&&this.zoom>.87){this.lastKey=null;return}
   const skin=finishOf(p)
   let key=p.weapon*10+skin
   if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
+  // Lower the outgoing weapon, switch models off screen, then raise the new one.
+  if(this.lastKey!==null&&p.drawTime>.115)key=this.lastKey
+  else this.lastKey=key
   for(let [j,m] of this.weaponCache)m.visible=j===key
-  let gun=this.weaponCache.get(key),f=this.zoom,rl=p.use?1:p.weapon===knife?0:sin(Math.PI*p.reload/guns[p.weapon].reload),rec=this.recoil
-  rl=Math.max(rl,sin(Math.PI*this.throwTime/.37),this.swapTime/.225)
-  gun.position.set((.226+bob*.012)*(1-f)-rl*.085,-.227+f*.072+Math.abs(bob)*.012-rl*.125+rec*.022,-.402+rec*.068+f*.055)
-  gun.rotation.set(.034+rec*.084+rl*.4-.034*f,.125*(1-f)+rl*.55,-.026*(1-f)-rl*.94+this.lean)
+  const gun=this.weaponCache.get(key),f=this.zoom,rec=this.recoil
+  animateFinish(gun,t,!opt.motion)
+  const reload=p.reload?sin(Math.PI*p.reload/guns[p.weapon].reload):0
+  const use=p.use?sin(Math.PI*p.use/(p.item===1?1.5:.78)):0
+  const dip=Math.max(use,act.swap,act.toss?sin(act.toss*Math.PI):0),sprint=p.burst?1:0
+  const rl=Math.max(reload,dip)
+  const lift=p.weapon===knife?.226:.196,depth=p.weapon===knife?.402:p.weapon===4?.436:.332
+  gun.position.set((.176+bob*.009)*(1-f)+rl*.048,-lift*(1-f)-(gun.userData.sight||.1)*f+Math.abs(bob)*.009-dip*.365-reload*.046+rec*.017-sprint*.084,-depth+rec*.045+f*.04)
+  gun.rotation.set(.07*(1-f)+rec*.085+reload*.38-dip*.65,.16*(1-f)+rl*.49+sprint*.39,-.045*(1-f)-rl*.83+this.lean)
+  for(const item of Object.values(this.tools))item.visible=false
+  if(p.use||act.toss){
+   const kind=act.toss?'toss':p.item===1?'wrap':'sip',item=this.tools[kind]
+   item.visible=kind!=='toss'||!!p.windup
+   if(act.toss){
+    const u=clamp(act.toss/.42,0,1)
+    item.position.set(-.19+.12*u,-.26+.36*u,-.36-.35*u*u)
+    item.rotation.set(.28+u,.14,-.32)
+   }else{
+    const sip=kind==='sip'
+    item.position.set(-.156+.061*use,-.39+(sip?.321:.242)*use+.009*sin(t*23),-.424+(sip?.122:.02)*use)
+    item.rotation.set(sip?use*1.15:-.22,-.25,sip?-.28:.18+.08*sin(t*18))
+   }
+  }
   if(p.weapon===knife){
    let swing=sin(Math.PI*this.slashTime/.34)
    gun.position.x-=swing*.36;gun.position.z-=swing*.2

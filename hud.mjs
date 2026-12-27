@@ -1,25 +1,25 @@
-import {gear as guns,knife,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=7'
+import {gear as guns,knife,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=8'
 const white='#fff8ed',orange='#ff642b',cyan='#55e1ff',mint='#55ffc6',dark='#101b29d9'
 export function board(g,id){
  return '<table><tr><th>Runner</th><th>K</th><th>D</th><th>HS</th><th>Damage</th></tr>'+order(g).map(q=>'<tr class="'+(q.id===id?'you':'')+'"><td>'+(g.team?'<span style="color:'+(q.team?'#09acff':orange)+'">◆ </span>':'')+q.name+(q.bot?' · CPU':'')+'</td><td>'+q.k+'</td><td>'+q.d+'</td><td>'+q.heads+'</td><td>'+q.damage+'</td></tr>').join('')+'</table>'
 }
 export class Hud{
  constructor(canvas){this.el=canvas;this.c=canvas.getContext('2d');this.reset()}
- reset(){this.feed=[];this.pops=[];this.time=0;this.flash=0;this.confirm=0;this.medal=0;this.dir=0;this.attacks=[]}
+ reset(){this.feed=[];this.pops=[];this.time=0;this.flash=0;this.confirm=0;this.medal=0;this.precision=0;this.dir=0;this.attacks=[]}
  event(e,g,p){
   let [k,a,b,n,head]=e,get=id=>g.players.find(q=>q.id===id),q=get(a),r=get(b)
   if(k==='hit'&&p.id===b&&q){this.flash=.37;this.attacks.push({a:Math.atan2(q.x-p.x,p.z-q.z),time:this.time})}
-  if(k==='hit'&&p.id===a){this.confirm=.2;this.head=head;this.pops.push({n,head,t:this.time,x:42+Math.random()*25})}
+  if(k==='hit'&&p.id===a){this.confirm=.2;this.head=head;if(head)this.precision=.43;this.pops.push({n,head,t:this.time,x:42+Math.random()*25})}
   if(k==='kill'&&q&&r){
    this.feed.unshift({q,r,w:guns[n]?.name||'Frag',t:this.time,head})
-   if(p.id===a){this.medal=1.78;this.victim=r.name;this.bonus=(head?'HEADSHOT  ':'')+(e[5]>=2?e[5]+'× STREAK':'')}
+   if(p.id===a){this.medal=1.46;this.finalHead=head;this.victim=r.name;this.bonus=(e[5]>=2?e[5]+'× STREAK':'')}
   }
  }
  draw(g,p,cam,view,dt,mobile,info){
   const c=this.c,w=innerWidth,h=innerHeight,x=w/2,y=h/2,dpr=Math.min(mobile?1:2,devicePixelRatio)
   if(this.el.width!==Math.round(w*dpr)||this.el.height!==Math.round(h*dpr)){this.el.width=Math.round(w*dpr);this.el.height=Math.round(h*dpr)}
   c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h)
-  this.time+=dt;this.flash-=dt;this.confirm-=dt;this.medal-=dt
+  this.time+=dt;this.flash-=dt;this.confirm-=dt;this.medal-=dt;this.precision-=dt
   let s=clamp(Math.min(w/1220,h/740),.73,1.28),portrait=w<h
   const rect=(a,b,u,v,col)=>{c.fillStyle=col;c.fillRect(a,b,u,v)}
   const text=(str,a,b,size,color=white,align='center',big=false)=>{
@@ -50,6 +50,8 @@ export class Hud{
    if(dist(cam,q)<31||ally)text(q.name,u,v-12*s,13,ally?mint:white)
   }
   if(p.hp&&g.tick>=0){
+   const [aimX,aimY]=view.reticle||[x,y]
+   c.save();c.translate(aimX-x,aimY-y)
    if(!cam.aim){
     let gap=(6+p.heat*6+guns[p.weapon].spread*46+(p.ground?0:7))*s
     for(let j=0;j<4;j++){
@@ -58,14 +60,41 @@ export class Hud{
     }
    }
    circle(x,y,2.65,'#0c1221',1,true);circle(x,y,1.85,cam.aim?'#ff3414':white,1,true)
+   if(this.precision>0){
+    const v=1-this.precision/.43
+    c.save();c.globalAlpha=(1-v)*.96;c.translate(x,y)
+    for(let j=0;j<8;j++){
+     c.rotate(Math.PI/4);rect(16+v*20,-1,j%2?7:3,2,'#ffce66')
+    }
+    c.restore()
+   }
    if(this.confirm>0){
-    for(let j=0;j<4;j++){c.save();c.translate(x,y);c.rotate(j*Math.PI/2+.785);rect(9,-1.5,10,3,this.head?'#ffbd39':white);c.restore()}
+    for(let j=0;j<4;j++){c.save();c.translate(x,y);c.rotate(j*Math.PI/2+.785);rect(8+this.confirm*25,-1.5,10,3,this.head?'#ffbd39':white);c.restore()}
    }
    this.pops=this.pops.filter(a=>this.time-a.t<.48)
    for(let a of this.pops)text(a.n,x+a.x*s,y-(24+82*(this.time-a.t))*s,24,a.head?'#ffda6c':white,'center',true)
+   c.restore()
    if(this.medal>0){
-    text('ELIMINATED  '+this.victim.toUpperCase(),x,y+88*s,25,white,'center',true)
-    text(this.bonus,x,y+112*s,14,'#ffcc81')
+    const t=1.46-this.medal,f=clamp(t/.17,0,1),exit=clamp(this.medal/.25,0,1)
+    const gold=this.finalHead,col=gold?'#ffcd68':'#ff7948'
+    c.save();c.globalAlpha=exit*clamp(t/.065,0,1)
+    c.translate(x,y+Math.min(98*s,h*.235)+12*(1-f)**2);c.scale(s,s)
+    rect(-121*f,-21,242*f,42,'#081422df')
+    rect(-121*f,19,242*f,2,col)
+    if(f>.48){
+     c.save();c.translate(-93,0);c.rotate((1-f)*.85)
+     circle(0,0,13,col,2)
+     if(gold){
+      circle(0,0,6,col,1.6);circle(0,0,2,col,1,true)
+      for(let j=0;j<4;j++){c.rotate(Math.PI/2);rect(9,-1,8,2,col)}
+     }else{
+      c.rotate(Math.PI/4);rect(-7,-1.5,14,3,col);rect(-1.5,-7,3,14,col)
+     }
+     c.restore()
+     text((gold?'HEADSHOT':'ELIMINATION')+'  '+this.bonus,-66,-8,12/s,col,'left')
+     text(this.victim.toUpperCase(),-66,7,21/s,white,'left',true)
+    }
+    c.restore()
    }
   }
   if(this.flash>0||p.hp<29&&p.hp){
@@ -143,7 +172,7 @@ export class Hud{
     rect(left,base-85*s,61*s,22*s,p.slot===j?'#bf421a':dark)
     text((j+1)+' '+guns[id].name,left+30*s,base-74*s,10)
    })
-   let skills=['SHIFT  '+(p.dash?Math.ceil(p.dash)+'s':'DASH'),'Q  '+(p.grenade?Math.ceil(p.grenade)+'s':'FRAG'),'E  MED ×'+p.med,'F  BOOST ×'+p.drink]
+   let skills=['CTRL  '+(p.dash?Math.ceil(p.dash)+'s':'SPEED'),'Q  '+(p.grenade?Math.ceil(p.grenade)+'s':'FRAG'),'E  MED ×'+p.med,'F  BOOST ×'+p.drink]
    if(g.config.mode===3)skills.splice(1,1)
    skills.forEach((str,i)=>{
     let pos=x+(i-skills.length/2)*110*s;rect(pos+2,base-37*s,106*s,37*s,dark);text(str,pos+55*s,base-18*s,13)
@@ -157,7 +186,7 @@ export class Hud{
   if(g.tick<35){
    let countdown=Math.ceil(-g.tick/60)
    text(countdown>0?countdown:'GO',x,y-41*s,88,white,'center',true)
-   if(countdown>0)text(mobile?'DRAG TO AIM  /  LEFT STICK TO MOVE':'WASD   MOVE     •     SHIFT   DASH     •     RIGHT CLICK   AIM',x,y+54*s,15)
+   if(countdown>0)text(mobile?'DRAG TO AIM  /  LEFT STICK TO MOVE':'WASD   MOVE     •     CTRL   SPEED     •     SHIFT / RMB   SCOPE     •     V   VIEW',x,y+54*s,15)
   }
   if(!p.hp){
    rect(0,0,w,h,'#0d16284d');rect(0,h*.62,w,85*s,dark)

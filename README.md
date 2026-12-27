@@ -2,10 +2,10 @@
 
 [Play on GitHub Pages](https://parvgotnerfed-dev.github.io/riftrush/)
 
-An original first-person arena shooter for desktop and touch browsers. Choose **Play vs bots** for Solo or Teams, or **Multiplayer** for private rooms. Choose a loadout in either setup. Career is under your callsign. Sound, controls and fullscreen are under Settings.
+An original arena shooter for desktop and touch browsers. Choose **Play vs bots** for Solo or Teams, or **Multiplayer** for private rooms. Choose a loadout in either setup. Career is under your callsign. Sound, controls and fullscreen are under Settings.
 
 - Solo supports Deathmatch and Arsenal. Teams supports Team Clash and Control.
-- Bot difficulties are Easy, Normal (default), Hard and Elite. Lower levels react more slowly and pause longer between bursts. Easy caps a bot hit at 30 HP and the combined damage from all bots at 38 HP per 0.9-second window. Normal, Hard and Elite have progressively higher limits. Hard and Elite can dash and throw grenades.
+- Bot difficulties are Easy, Normal (default), Hard and Elite. Lower levels react more slowly and pause longer between bursts. Easy caps a bot hit at 30 HP and the combined damage from all bots at 38 HP per 0.9-second window. Normal, Hard and Elite have progressively higher limits. Hard and Elite can use Speed and throw grenades.
 - In **Loadout**, select Weapon 1 or Weapon 2 and pick a gun. Selecting the other slot's gun swaps the two. The USP .45 is always in slot 3. All three magazines refill on respawn. Weapon names are for gameplay, with stylized models and arena-balanced stats.
 
  Your callsign, settings, career and earned cosmetic unlocks stay on the current device.
@@ -20,9 +20,12 @@ An original first-person arena shooter for desktop and touch browsers. Choose **
 
 ## Playing
 
-- Move with WASD, jump with Space and dash with Shift. Low crates are climbable by jumping. Aim with the mouse, hold left click to shoot and right click to zoom. Click the arena to capture the pointer if needed.
+- Choose Ava or Roman in Loadout. They have identical hitboxes and stats. V switches between first person (default) and shoulder view. Touch players can switch in Loadout or Settings. Scoping and tight spaces bring the camera back to eye level.
+- A gold target confirms a headshot elimination. An orange marker confirms other eliminations. Each weapon has its own synthesized report, and Camera motion also controls animated weapon highlights.
+
+- Move with WASD, jump with Space and tap Ctrl for a short Speed burst. Low crates are climbable by jumping. Aim with the mouse, hold left click to shoot and hold right click or Shift to scope in. Click the arena to capture the pointer if needed.
 - R reloads, Q throws a frag, 1, 2 and 3 select weapons. X or the wheel cycles through them. E uses a medkit, F drinks a boost. Tab shows standings and Esc opens the menu. With no mouse capture, drag while shooting or use arrow keys to turn and Z to fire.
-- Touch controls support simultaneous movement, aim, firing and actions. Drag on the arena or the large fire button to aim. The top-right bar shows ammo. Tap the gun name to choose either primary, the pistol or the knife, the circular arrow to reload or the grenade to throw. Scope, medkit, dash and boost are together on the right. The up arrow jumps. Landscape is recommended. Fullscreen and haptic feedback depend on browser support.
+- Touch controls support simultaneous movement, aim, firing and actions. Drag on the arena or the large fire button to aim. The top-right bar shows ammo. Tap the gun name to choose either primary, the pistol or the knife, the circular arrow to reload or the grenade to throw. Scope, medkit, Speed and boost are together on the right. The up arrow jumps. Landscape is recommended. Fullscreen and haptic feedback depend on browser support.
 - 100 HP per life. A medkit heals 65 after 1.5 seconds. A boost grants 9 seconds of faster movement and recovery. Firing interrupts either action. Green pickups heal 48 and return after 10 seconds. Health also recovers slowly after 6.5 seconds out of danger.
 - Use cover. A cyan ring signals brief protection after spawning. Firing ends protection. Radar reveals nearby opponents and recent shots.
 - Three compact maps and the 96 m × 96 m Colossus. Deathmatch is free-for-all, Team Clash rewards squad eliminations, Control scores uncontested time on a rotating objective and Arsenal advances your weapon on each elimination. In Arsenal, throwables and manual weapon changes are disabled.

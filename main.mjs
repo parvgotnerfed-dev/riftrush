@@ -1,24 +1,25 @@
-import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=7'
-import {mountTouch} from './mobile.mjs?v=7'
-import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=7'
-import {start,step} from './match.mjs?v=7'
-import {Room,clean} from './rooms.mjs?v=7'
-import {Sound} from './audio.mjs?v=7'
-import {Hud,board} from './hud.mjs?v=7'
-import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=7'
+import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=8'
+import {mountTouch} from './mobile.mjs?v=8'
+import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=8'
+import {start,step} from './match.mjs?v=8'
+import {Room,clean} from './rooms.mjs?v=8'
+import {Sound} from './audio.mjs?v=8'
+import {Hud,board} from './hud.mjs?v=8'
+import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=8'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
-const person={name:'Runner',kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored('profile')}
+const person={name:'Runner',character:0,kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored('profile')}
 person.name=clean(person.name)
+person.character=person.character===1?1:0
 Object.assign(person,weapons(person))
 initCareer(person)
 let editSlot="kit",tally=[]
-const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
+const opt={third:false,touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=7').catch(()=>null)
+let viewModule=import('./view.mjs?v=8').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -32,6 +33,7 @@ $('pause').innerHTML=icon('pause')
 function show(k,html,keep=false){
  let y=keep?sheet.scrollTop:0
  sheet.classList.toggle('updating',keep);screenName=k;sheet.hidden=!k;sheet.innerHTML=html||'';sheet.scrollTop=y
+ if(k==='loadout')import('./bake.mjs?v=8').then(m=>m.previews(sheet,person)).catch(()=>{})
 }
 function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
@@ -67,9 +69,16 @@ function connect(code){
   },
   begin(game){room.game=game;me=room.id;begin(game)},
   events(list){if(g&&!loading)events(list)},
-  end(){if(g)finish()}
+  end(){if(g)endMatch()}
  })
  }catch(e){quit();toast('WebRTC unavailable. Use a current browser for multiplayer.')}
+}
+// Show the decisive impact before the scoreboard without advancing the match.
+let lastImpact=0
+function endMatch(){
+ if(loading||paused||document.hidden||!own()?.hp||hud.medal<1.4)return finish()
+ touchLayout?.refresh(own())
+ lastImpact=.68
 }
 function finish(){
  if(!g||finished)return
@@ -89,7 +98,7 @@ function quit(){
 }
 function release(){clearInput();score.hidden=true;if(document.pointerLockElement)document.exitPointerLock()}
 function pause(){
- if(!g||finished||loading)return
+ if(!g||finished||loading||g.over)return
  paused=true;release();document.body.classList.remove('running')
  show('pause',panel(room?'Match menu':'Paused','<p>'+maps[g.config.map]+' · '+modes[g.config.mode]+(room?' · Match continues online':'')+'</p>'+board(g,me)+actions(btn('settings','Settings'),btn('help','Controls'))+actions(btn('confirm','Leave'),btn('resume','Resume','primary','play')),true,'resume'))
 }
@@ -155,13 +164,20 @@ function click(action){
  case 'resume':resume();break
  case 'confirm':show(k,panel('Leave match?','<p>'+(room?.host?'This will end the match for everyone.':'Progress for this match will be lost.')+'</p>'+actions(btn('pause','Cancel'),btn('leave','Leave match','primary'))));break
  case 'leave':quit();break
- case 'loadout':returnTo=screenName;editSlot='kit';show(k,loadout(person,editSlot));break
- case 'slot':editSlot=val;show('loadout',loadout(person,editSlot),true);break
+ case 'loadout':returnTo=screenName;editSlot='kit';show(k,loadout(person,editSlot,opt));break
+ case 'character':
+  person.character=n;save();show('loadout',loadout(person,editSlot,opt),true);break
+ case 'view':
+  opt.third=!opt.third;save()
+  if(screenName==='loadout')show('loadout',loadout(person,editSlot,opt),true)
+  else toast(opt.third?'Shoulder view':'First person')
+  break
+ case 'slot':editSlot=val;show('loadout',loadout(person,editSlot,opt),true);break
  case 'kit':case 'skin':case 'optic':
   if(k==='skin'){
    const w=editSlot==='pistol'?4:person[editSlot]
    if(!unlocked(person,w,n))return toast('Earn '+(thresholds[n]-person.mastery[w])+' more mastery with the '+guns[w].name+'.')
-   person.finishes[w]=n;show('loadout',loadout(person,editSlot),true);save();break
+   person.finishes[w]=n;show('loadout',loadout(person,editSlot,opt),true);save();break
   }
   if(k==='kit'){
    if(editSlot==='pistol')return
@@ -169,7 +185,7 @@ function click(action){
    if(person[other]===n)person[other]=person[editSlot]
    k=editSlot
   }
-  person[k]=n;show('loadout',loadout(person,editSlot),true);save();break
+  person[k]=n;show('loadout',loadout(person,editSlot,opt),true);save();break
  case 'career':
   show(k,panel('Career',rankCard(person)+'<p>Only finished bot matches affect rank. Wins, eliminations, damage and objective time earn RP. Deaths and losses cost RP. Harder bots reward more.</p><br><p>'+person.name+' &nbsp; / &nbsp; Level '+lv(person.xp)+' · '+person.xp%500+' / 500 XP</p>'+stats([['Matches',person.matches],['Wins',person.wins],['K / D',(person.kills/Math.max(person.deaths,1)).toFixed(2)],['Eliminations',person.kills],['Headshots',person.hs],['Best streak',person.best]])+'<p>Saved on this device. Each finished match grants XP. Earn more for wins, eliminations and headshots.</p>'+actions(btn('loadout','Loadout','primary','kit'))));break
  case 'volume':opt.muted=!opt.muted;audio.volume();title();save();click("settings");break
@@ -191,14 +207,14 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('button')&&!e.target.closest('button').contains(e.relatedTarget))audio.play('hover')})
 document.addEventListener('input',e=>{let o=e.target,k=o.dataset.opt;if(k){opt[k]=+o.value;o.parentNode.querySelector('b').textContent=o.value;if(k==='volume'){opt.muted=false;audio.volume();sheet.querySelector('[data-do=volume] span').textContent='Mute'}save()}})
-let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,networkEvents=[],lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
+let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,rightHeld=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,networkEvents=[],lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
 function clearInput(){
  let y=controls.yaw,v=controls.pitch
- touchLayout?.close();keys.clear();controls=empty();controls.yaw=y;controls.pitch=v;joy={x:0,z:0};mouse=clickShot=false;pointers.clear()
+ touchLayout?.close();keys.clear();controls=empty();controls.yaw=y;controls.pitch=v;joy={x:0,z:0};mouse=rightHeld=clickShot=false;pointers.clear()
  for(let el of document.querySelectorAll('#touch .on'))el.classList.remove('on')
  if($('knob'))$('knob').style.transform=''
 }
-function active(){return g&&!paused&&!finished&&!loading}
+function active(){return g&&!g.over&&!paused&&!finished&&!loading}
 function turn(dx,dy,touch=false){
  let rate=opt.sens*(touch?.000047:.000024)*(controls.aim?[.51,.46,.29,.19][own()?.optic||0]:1)
  if(controls.aim&&family[own()?.weapon]===3&&!own().optic)rate*=.5
@@ -209,15 +225,17 @@ window.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!e.repeat){if(screenName)back();else if(active())pause();return}
  if(e.target.tagName==='INPUT'){if(e.key==='Enter'&&['name','code'].includes(e.target.id))click(e.target.id==='name'?'save':'join');return}
  if(!active())return
- if(e.code==='Tab'||e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
+ if((e.ctrlKey&&/^(Key[WASDQERFVXZ]|Digit[1-4])$/.test(e.code))||e.code.startsWith('Control')||e.code==='Tab'||e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
  if(e.repeat)return
  keys.add(e.code);audio.wake()
- let act={ShiftLeft:1,ShiftRight:1,Space:2,KeyR:4,KeyQ:16,KeyE:32,KeyF:64,KeyX:8}[e.code]
+ if(e.code==='KeyV')return click('view')
+ if(e.code.startsWith('Shift'))setAim(true)
+ let act={ControlLeft:1,ControlRight:1,Space:2,KeyR:4,KeyQ:16,KeyE:32,KeyF:64,KeyX:8}[e.code]
  if(/^Digit[1234]$/.test(e.code)){act=8;controls.slot=+e.code[5]}
  if(act)controls.act|=act
  if(e.code==='Tab'){score.hidden=false;score.innerHTML=board(g,me)}
 })
-window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab')score.hidden=true})
+window.addEventListener('keyup',e=>{keys.delete(e.code);if(active()&&e.code.startsWith('Shift'))setAim(rightHeld||keys.has('ShiftLeft')||keys.has('ShiftRight'));if(e.code==='Tab')score.hidden=true})
 document.addEventListener('pointerlockchange',()=>{
  if(document.pointerLockElement)wasLocked=true
  else {if(wasLocked&&active())pause();wasLocked=false}
@@ -248,8 +266,6 @@ window.addEventListener('pointerdown',e=>{
  if(!b)touchLayout?.close()
  if(e.pointerType==='mouse'&&!b){
   if(!opt.touch&&!document.pointerLockElement)focusGame()
-  if(e.button===0)mouse=controls.fire=clickShot=true
-  if(e.button===2)setAim(true)
   return
  }
  let k=b?.dataset.t||'look'
@@ -273,11 +289,16 @@ window.addEventListener('pointermove',e=>{
  if(a.k==='look'||a.k==='fire')turn(e.clientX-a.x,e.clientY-a.y,true)
  a.x=e.clientX;a.y=e.clientY
 })
+window.addEventListener('mousedown',e=>{
+ if(!active()||e.target!==$('world')||e.sourceCapabilities?.firesTouchEvents)return
+ if(e.button===0)mouse=controls.fire=clickShot=true
+ if(e.button===2){rightHeld=true;setAim(true)}
+})
+window.addEventListener('mouseup',e=>{
+ if(e.button===0&&mouse)mouse=controls.fire=false
+ if(e.button===2&&rightHeld){rightHeld=false;setAim(keys.has('ShiftLeft')||keys.has('ShiftRight'))}
+})
 function up(e){
- if(e.pointerType==='mouse'&&!pointers.has(e.pointerId)){
-  if(!e.button)controls.fire=mouse=false
-  if(e.button===2)setAim(false)
- }
  let a=pointers.get(e.pointerId);if(!a)return
  if(a.k==='pad'){joy.x=joy.z=0;$('knob').style.transform=''}
  if(a.k==='fire')controls.fire=false
@@ -289,6 +310,7 @@ window.addEventListener('resize',()=>{if(opt.touch){clearInput();touchUI();if(g&
 function input(){
  let p=own()
  if(controls.aim&&p.weapon===knife)setAim(false)
+ if(!opt.touch&&p.hp&&p.weapon!==knife&&!controls.aim&&(rightHeld||keys.has('ShiftLeft')||keys.has('ShiftRight')))setAim(true)
  if(p.life!==lastLife){controls.yaw=p.yaw;controls.pitch=p.pitch;controls.act=controls.slot=0;setAim(false);lastLife=p.life}
  if(paused)return {...empty(),yaw:p.yaw,pitch:p.pitch,seq:++seq}
  const held=k=>keys.has(k)?1:0
@@ -296,7 +318,10 @@ function input(){
  if(p.weapon!==knife&&opt.touch&&opt.assist&&(controls.fire||controls.aim)&&p.hp){
   let best=.116,adjust
   for(let q of g.players)if(q.team!==p.team&&q.hp&&!q.shield){
-   let a=angle(Math.atan2(q.x-p.x,p.z-q.z)-controls.yaw),v=Math.atan2(q.y-p.y-.24,dist(p,q))-controls.pitch,n=hypot(a,v)
+   const d=dist(p,q),a=angle(Math.atan2(q.x-p.x,p.z-q.z)-controls.yaw)
+   // Keep a manually aligned headshot. Only pull toward the torso outside the head.
+   const height=p.y+1.55+d*Math.tan(controls.pitch)-q.y
+   const v=height>=1.47&&height<=1.97&&Math.abs(a)*d<.26?0:Math.atan2(q.y-p.y-.24,d)-controls.pitch,n=hypot(a,v)
    if(n<best&&sight(g.world,p,q)){adjust=[a,v];best=n}
   }
   if(adjust){controls.yaw+=adjust[0]*.13;controls.pitch+=adjust[1]*.13}
@@ -328,14 +353,14 @@ function events(list){
    if(b===me){audio.play('hurt');buzz(22)}
    if(a===me)audio.play(k,null,null,d)
   }else if(k==='kill'){
-   if(a===me){audio.play(k);if(guns[c])tally[c]+=d?2:1}
+   if(a===me){audio.play(d?'precision':k);if(guns[c])tally[c]+=d?2:1}
    if(b===me){audio.play('dead');setAim(false);buzz([36,35,55])}
   }else if(a===me)audio.play(k)
   else if(q&&['jump','dash','reload','toss','sip'].includes(k))audio.play(k,q.x,q.z,0,p)
  }
 }
 async function begin(game){
- tally=guns.map(()=>0);g=game;finished=false;paused=false;loading=true;audio.playing=true;score.hidden=true
+ lastImpact=0;tally=guns.map(()=>0);g=game;finished=false;paused=false;loading=true;audio.playing=true;score.hidden=true
  show('loading',panel(maps[g.config.map],'<p>Preparing arena…</p>',false,''))
  let mod=await viewModule
  if(g!==game)return
@@ -348,7 +373,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=7');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=8');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1
@@ -363,6 +388,15 @@ function loop(now){
  requestAnimationFrame(loop)
  if(!g||loading||finished||paused&&!room){prev=now;return}
  let seconds=clamp((now-prev)/1000,0,.14);prev=now;acc+=seconds
+ if(lastImpact>0){
+  lastImpact-=seconds
+  if(lastImpact<=0||document.hidden)return finish()
+  const p=own()
+  for(let q of g.players)if(!q.hp)q.dead-=seconds
+  view.draw(g,p,me,seconds,opt)
+  hud.draw(g,p,p,view,seconds,touchLayout,'')
+  return
+ }
  // Measure actual throughput. Drop resolution early on slow frames and require
  // sustained headroom before reallocating a larger drawing buffer.
  frames++
@@ -388,7 +422,7 @@ function loop(now){
    step(g,p=>p.id===me?input():room?.command(p))
    if(g.events.length){events(g.events);if(room)networkEvents.push(...g.events);g.events=[]}
    if(room&&room.sync(g,networkEvents))networkEvents=[]
-   if(g.over){finish();return}
+   if(g.over){endMatch();return}
   }
  }
  if(guest)room.interpolate(seconds)
@@ -400,7 +434,7 @@ function loop(now){
  let count=Math.ceil(-g.tick/60)
  if(count>=0&&count!==lastCount){lastCount=count;audio.play(count?'tick':'go')}
  if(g.tick>=0){
-  for(let q of g.players)if(q.hp&&q.ground&&hypot(q.vx,q.vz)>2&&dist(q,p)<16&&(!stepAt[q.id]||now>stepAt[q.id])){
+  for(let q of g.players)if(q.hp&&!q.burst&&q.ground&&hypot(q.vx,q.vz)>2&&dist(q,p)<16&&(!stepAt[q.id]||now>stepAt[q.id])){
    stepAt[q.id]=now+(q.aim?392:252)
    audio.play('step',q===p?null:q.x,q.z,0,p)
   }

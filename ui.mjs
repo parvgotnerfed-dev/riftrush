@@ -1,5 +1,5 @@
-import {rankName,ranks,rankIndex,unlocked,thresholds,countSkins} from './career.mjs?v=7'
-import {maps,modes,levels,sights,skins,primaries,guns,family,paints,receiver,targets,rules,arena} from './arena.mjs?v=7'
+import {rankName,ranks,rankIndex,unlocked,thresholds,countSkins} from './career.mjs?v=8'
+import {maps,modes,levels,sights,skins,primaries,guns,family,paints,receiver,targets,rules,arena} from './arena.mjs?v=8'
 const paths={
  knife:'M3 21l6-6m-3-3 6 6m-4-4L20 2q1 8-9 15',
  play:'M6 3v18l15-9z',next:'m9 5 7 7-7 7',edit:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
@@ -38,12 +38,12 @@ const teamMode=c=>c.mode===1||c.mode===2
 const sizeText=(c,n)=>!n?'Off':teamMode(c)?n/2+' v '+n/2:n+' players'
 const targetText=(c,n)=>n+(c.mode===2?' sec':' pts')
 export function setup(c,host){
- const match=picker('mode',[0,3,1,2].map(j=>[j,'<small>'+(j===1||j===2?'Teams':'Solo')+'</small>'+modes[j]]),c.mode)
+ const match='<div class="formats">'+[[0,3],[1,2]].map((ids,i)=>'<section><small>'+ (i?'Teams':'Solo')+'</small>'+picker('mode',ids.map(j=>[j,modes[j]]),c.mode)+'</section>').join('')+'</div>'
  const previews=maps.map((v,j)=>'<button class="choice map '+(c.map===j?'selected':'')+'" aria-pressed="'+(c.map===j)+'" data-do="map:'+j+'">'+arenaCards[j]+'<span>'+v+'</span></button>').join('')
  const diff=host&&!c.size?'':'<div class="difficulty"><label>Bot difficulty</label>'+picker('diff',levels.map((v,j)=>[j,v]),c.diff)+'</div>'
  const summary=(host?'Bot fill · ':'')+sizeText(c,c.size)+' &nbsp; / &nbsp; '+targetText(c,targets[c.mode][c.length])
  const form='<div class="setup"><div class="modes">'+match+'<p class="brief">'+rules[c.mode]+'</p></div><div class="arenas"><label>Arena</label><div class="row maps">'+previews+'</div></div><div class="matchline">'+diff+btn('rules',summary,'summary','settings')+'</div></div>'
- return panel(host?'Create room':'Play vs bots',form+actions(c.mode===3?'':btn('loadout','Loadout','alt','kit'),btn(host?'create':'start',host?'Create room':'Start match','primary','play')),true)
+ return panel(host?'Create room':'Play vs bots',form+actions(btn('loadout','Loadout','alt','kit'),btn(host?'create':'start',host?'Create room':'Start match','primary','play')),true)
 }
 export function matchRules(c,host){
  const sizes=[...(host?[0]:[]),2,4,6,8].map(n=>[n,sizeText(c,n)])
@@ -56,29 +56,26 @@ export function rankCard(p,change){
  return '<section class="ranking"><div>'+icon('rank')+'<strong>'+rankName(p)+'</strong><b>'+p.rating+' RP'+(change==null?'':' &nbsp; ('+(change>0?'+':'')+change+')')+'</b></div>'+
  '<progress max="100" value="'+(next?p.rating%100:100)+'"></progress><p>'+(!p.rated?'Finish a bot match to get ranked.':next?(100-p.rating%100)+' RP to '+next:'Highest rank reached')+' · '+p.rated+' rated matches · Peak '+p.peak+' RP</p></section>'
 }
-function gunIcon(w,color){
- if(w===4)return '<svg viewBox="0 0 216 75"><path fill="currentColor" d="M60 9h98v21H96L83 67H55l12-38H60z"/><path fill="'+color+'" d="M74 14h74v8H74z"/></svg>'
- let base=family[w],l=[151,124,162,183,0,174,166,157][w]
- return '<svg viewBox="0 0 216 75"><g fill="currentColor" transform="translate('+(190-l)/2+' 4)"><path d="M5 22h54l7-6h'+(l-65)+'v18H80l-20 7H34L8 55H2zm53 17h13l-7 25H48zM'+l+' 22h23v8h-23z"/><path fill="'+color+'" d="M50 21h21v12H50zm35 0h'+(l-95)+'v6H85z"/>'+(base===3?'<path d="M65 2h65v11H65zm25 9h8v10h-8z"/>':'<path d="M67 16V7h20v9h-5v-5H72v5z"/>')+(base===2?'<path d="M92 34h50v9H92z"/>':w===6?'<circle cx="92" cy="49" r="17"/>':'<path d="M80 32h16l6 30H86z"/>')+'</g></svg>'
-}
-export function loadout(person,slot){
+export function loadout(person,slot,opt={}){
+ const operators='<div class="operators">'+['Ava','Roman'].map((name,i)=>btn('character:'+i,'<canvas data-portrait="'+i+'" width="112" height="112"></canvas>'+name,'choice '+(person.character===i?'selected':''),'','aria-pressed="'+(person.character===i)+'"')).join('')+
+ btn('view',opt.third?'Shoulder view':'First person','choice','aim','aria-label="Change camera"')+'</div>'
  const sidearm=slot==='pistol',w=sidearm?4:person[slot],gun=guns[w],selected=person.finishes[w]
  const slots='<div class="row slots">'+['kit','second','pistol'].map((k,j)=>btn('slot:'+k,'<small>'+(j===2?'3 · Pistol':'Weapon '+(j+1))+'</small>'+guns[j===2?4:person[k]].name,'choice '+(slot===k?'selected':''))).join('')+'</div>'
- const grid='<div class="weapons '+(sidearm?'sidearm':'')+'">'+(sidearm?[4]:primaries).map(id=>'<button data-do="kit:'+id+'" class="choice gun '+(id===w?'selected':'')+'">'+gunIcon(id,paints[id][person.finishes[id]])+guns[id].name+'<small>'+guns[id].type+'</small></button>').join('')+(sidearm?'':'<div class="choice gun bladeInfo">'+icon('knife')+'Knife<small>Slot 4 · +19% speed</small></div>')+'</div>'
+ const grid='<div class="weapons '+(sidearm?'sidearm':'')+'">'+(sidearm?[4]:primaries).map(id=>'<button data-do="kit:'+id+'" class="choice gun '+(id===w?'selected':'')+'">'+'<canvas data-model="'+id+'" width="300" height="96"></canvas>'+guns[id].name+'<small>'+guns[id].type+'</small></button>').join('')+(sidearm?'':'<div class="choice gun bladeInfo">'+icon('knife')+'Knife<small>Slot 4 · +19% speed</small></div>')+'</div>'
  const stats='<p class="brief">'+gun.name+' &nbsp; / &nbsp; '+gun.dmg+(gun.pellets>1?' × '+gun.pellets:'')+' damage · '+gun.mag+' rounds · '+gun.reload+'s reload · '+gun.range+'m optimal</p>'
  const finishes='<label>'+gun.name+' · '+person.mastery[w]+' mastery &nbsp; / &nbsp; '+countSkins(person)+' of 48 skins</label><div class="finishes">'+paints[w].map((c,j)=>{
   const lock=!unlocked(person,w,j)
   return btn('skin:'+j,'<i class="paint" style="--base:'+receiver[j]+';--paint:'+c+';--tilt:'+(40+15*j+w)+'deg"></i>'+skins[j]+'<small>'+(lock?thresholds[j]+' mastery':j===selected?'Equipped':'Available')+'</small>','choice '+(lock?'locked ':'')+(j===selected?'selected':''),'','aria-pressed="'+(j===selected)+'"')
  }).join('')+'</div><p class="brief">Earn 1 mastery per elimination with this gun, plus 1 for a headshot. Finish the match to keep it.</p>'
- return panel('Loadout',slots+grid+stats+row('Optic','optic',sights,person.optic,'',v=>v==='Reflex'&&family[w]===3?'Stock 4×':v)+finishes+actions(btn('back','Done','primary')),true)
+ return panel('Loadout',operators+slots+grid+stats+row('Optic','optic',sights,person.optic,'',v=>v==='Reflex'&&family[w]===3?'Stock 4×':v)+finishes+actions(btn('back','Done','primary')),true)
 }
 export function options(o,mobile){
  let slider=(k,title,min,max)=>'<div class="option"><div>'+title+' &nbsp; <b>'+o[k]+'</b></div><input aria-label="'+title+'" data-opt="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+o[k]+'"></div>'
  let toggle=(k,title)=>'<div class="option">'+title+btn('toggle:'+k,o[k]?'On':'Off','choice '+(o[k]?'selected':''))+'</div>'
  let tools=actions(btn('help','Controls','alt','help'),btn('full','Fullscreen','alt','full'),btn('volume',o.muted?'Unmute':'Mute','alt',o.muted?'mute':'volume'))
- return panel('Settings',tools+slider('volume','Master volume',0,100)+toggle('music','Soundtrack')+slider('sens','Look sensitivity',15,200)+slider('fov','Field of view',60,100)+toggle('motion','Camera motion')+toggle('auto','Adaptive resolution')+toggle('fps','Performance counter')+toggle('touch','Touch controls')+(mobile?toggle('assist','Touch aim assist')+toggle('vibrate','Haptics'):'')+actions(btn('back','Done','primary')))
+ return panel('Settings',tools+toggle('third','Shoulder view')+slider('volume','Master volume',0,100)+toggle('music','Soundtrack')+slider('sens','Look sensitivity',15,200)+slider('fov','Field of view',60,100)+toggle('motion','Camera motion')+toggle('auto','Adaptive resolution')+toggle('fps','Performance counter')+toggle('touch','Touch controls')+(mobile?toggle('assist','Touch aim assist')+toggle('vibrate','Haptics'):'')+actions(btn('back','Done','primary')))
 }
 export function help(mobile){
- let list=mobile?[['Move / look','Left stick / drag right'],['Shoot','Hold fire and drag to aim'],['Scope','Tap crosshair'],['Medkit / drink','Cross / can'],['Weapon bar','Tap gun to pick a gun or knife'],['Dash / jump','Double chevron / up arrow']]:[['Move / jump','WASD / Space'],['Shoot / scope','Left / right mouse'],['Dash / throw frag','Shift / Q'],['Reload / swap','R / 1–4 or wheel'],['Medkit / boost drink','E / F'],['Scoreboard / menu','Tab / Esc']]
- return panel('Field manual',list.map(([a,b])=>'<div class="option">'+a+'<b>'+b+'</b></div>').join('')+'<p style="margin-top:16px">A medkit restores 65 HP. A boost lasts nine seconds and gives speed and healing. Firing cancels either action. Green pickups restore 48 HP and return after ten seconds.</p><p style="margin-top:10px">Enemies appear on radar when close or firing. Cyan rings mean spawn protection. Jump onto low crates to change your angle. Slot 4 equips the knife. Run faster and hold fire to slash within 2 m. Arsenal switches guns on each elimination and disables the knife and frags.</p>'+actions(btn('back','Got it','primary')))
+ let list=mobile?[['Move / look','Left stick / drag right'],['Shoot','Hold fire and drag to aim'],['Scope','Tap crosshair'],['Medkit / drink','Cross / can'],['Weapon bar','Tap gun to pick a gun or knife'],['Speed / jump','Double chevron / up arrow']]:[['Move / jump','WASD / Space'],['Shoot','Left mouse'],['Scope','Hold right mouse or Shift'],['Speed / throw frag','Ctrl / Q'],['Camera','V'],['Reload / swap','R / 1–4 or wheel'],['Medkit / boost drink','E / F'],['Scoreboard / menu','Tab / Esc']]
+ return panel('Field manual',list.map(([a,b])=>'<div class="option">'+a+'<b>'+b+'</b></div>').join('')+'<p style="margin-top:16px">Choose Ava or Roman in Loadout. Shoulder view is available in Settings. A medkit restores 65 HP. A boost lasts nine seconds and gives speed and healing. Firing cancels either action. Green pickups restore 48 HP and return after ten seconds.</p><p style="margin-top:10px">Enemies appear on radar when close or firing. Cyan rings mean spawn protection. Jump onto low crates to change your angle. Slot 4 equips the knife. Run faster and hold fire to slash within 2 m. Arsenal switches guns on each elimination and disables the knife and frags.</p>'+actions(btn('back','Got it','primary')))
 }

@@ -182,3 +182,62 @@ for(let map=0;map<4;map++){
  }
  console.log('All gun finishes and knife geometry passed')
 }
+
+{
+ const {shoulder,gestures}=await import('./camera.mjs')
+ const g=start(config,[{...humans[0],character:1},humans[1]]),[p,q]=g.players
+ const scene={players:[p],world:{blocks:[]}}
+ Object.assign(p,{x:0,y:0,z:0,yaw:0,pitch:0,aim:false})
+ assert.equal(snapshot(g).players[0].character,1)
+ assert.equal(q.character,0)
+ assert.equal(shoulder(scene,p,{},.02,false),null)
+ const cam=shoulder(scene,p,{},.02,true)
+ assert(cam.z>2&&cam.x>0&&cam.target[2]<-100)
+ p.aim=true;assert.equal(shoulder(scene,p,{},.02,true),null)
+ p.aim=false
+ scene.world.blocks.push({l:-5,r:5,b:1.8,t:2.1,h:4})
+ assert(shoulder(scene,p,{},.02,true).z<1.8)
+ scene.world.blocks[0].b=.82
+ assert.equal(shoulder(scene,p,{},.02,true),null)
+ g.tick=1
+ step(g,u=>({...empty(),act:u===p?key.grenade:0}))
+ assert(gestures(p).toss>0&&p.windup>0&&!g.bombs.length)
+ for(let j=0;j<10;j++)step(g,empty)
+ assert.equal(g.bombs.length,1)
+ assert.equal(p.windup,0)
+ console.log('Characters, camera clearance, scope and grenade release timing passed')
+}
+{
+ const {runner,pose,weapon,animateFinish}=await import('./models.mjs')
+ for(let character=0;character<2;character++){
+  const av=runner(null,'#cd5623',character,true),p=start(config,humans).players[0]
+  for(const patch of [{},{swap:1},{toss:.36},{item:1},{item:2},{head:true}]){
+   p.use=patch.item?.38:0;p.item=patch.item||0
+   if(patch.head){p.hp=0;p.dead=2.1}
+   pose(av,p,1,.016,patch);av.root.updateMatrixWorld(true)
+   av.root.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)))
+  }
+  assert(av.rig.rotation.x<-1.4)
+ }
+ for(let id=0;id<guns.length;id++){
+  const m=weapon(id,2),colors=m.userData.inlay.paint.geometry.attributes.color.array
+  animateFinish(m,1)
+  const before=colors.slice()
+  animateFinish(m,1.5);assert.notDeepEqual(before,colors)
+  animateFinish(m,2,true);const still=colors.slice()
+  animateFinish(m,4,true);assert.deepEqual(still,colors)
+ }
+ console.log('Both character rigs, props, death pose and animated weapon finishes passed')
+}
+{
+ const {report}=await import('./audio.mjs')
+ const shots=guns.map((_,i)=>report(44100,i))
+ assert.equal(new Set(shots.map(a=>a.length)).size,8)
+ for(let a of shots){
+  assert(a.every(n=>Number.isFinite(n)&&Math.abs(n)<.92))
+  assert(a.some(n=>Math.abs(n)>.8))
+ }
+ assert(shots[3].length>shots[0].length*3)
+ assert(shots[3].slice(30000,34500).some(n=>Math.abs(n)>.08))
+ console.log('Eight firing sounds, level limits and delayed AWM bolt cycle passed')
+}

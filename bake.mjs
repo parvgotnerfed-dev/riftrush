@@ -1,13 +1,13 @@
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
-import {finishOf} from './arena.mjs?v=7'
-import {weapon,runner} from './view.mjs?v=7'
+import {finishOf} from './arena.mjs?v=8'
+import {weapon,runner,pose,prop} from './models.mjs?v=8'
 import {Group,Vector3,Color} from './engine.js'
 const lamp=new Vector3(-1,2,1).normalize()
 function raster(g,w,h,f,originX,originY){
  let el=document.createElement('canvas');el.width=w;el.height=h
  let ctx=el.getContext('2d'),im=ctx.createImageData(w,h),depth=new Float32Array(w*h),rgb=new Color()
  g.updateMatrixWorld(true)
- g.traverse(m=>{
+ g.traverseVisible(m=>{
   if(!m.isMesh||!m.geometry.attributes.color)return
   let geo=m.geometry.clone().applyMatrix4(m.matrixWorld),{position:pos,normal:n,color:col}=geo.attributes
   function project(i){
@@ -37,7 +37,7 @@ function raster(g,w,h,f,originX,originY){
 const cache=new Map()
 function cached(k,fn){
  if(!cache.has(k)){
-  if(cache.size>40)cache.delete(cache.keys().next().value)
+  if(cache.size>72)cache.delete(cache.keys().next().value)
   cache.set(k,fn())
  }
  return cache.get(k)
@@ -45,7 +45,7 @@ function cached(k,fn){
 export function rifle(p,aim){
  return cached(p.weapon+'-'+finishOf(p)+'-'+aim,()=>{
   let g=weapon(p.weapon,finishOf(p))
-  g.position.set(aim?0:.226,aim?-.155:-.227,aim?-.347:-.402)
+  g.position.set(aim?0:.176,aim?-g.userData.sight:-.196,p.weapon===4?-.436:-.332)
   g.rotation.set(aim?0:.034,aim?0:.125,aim?0:-.026)
   let f=500/Math.tan(32*Math.PI/180)
   let el=raster(g,925,592,f,260,58)
@@ -53,12 +53,41 @@ export function rifle(p,aim){
   return {el,x:-muzzle.x*f/muzzle.z,y:muzzle.y*f/muzzle.z}
  })
 }
-export function armor(color,pose,knife=false){
- return cached(color+pose+knife,()=>{
-  let av=runner(new Group(),color)
-  av.body.remove(knife?av.rifle:av.melee)
-  av.root.position.set(0,-1,-10);av.root.rotation.y=pose*Math.PI/2
-  av.legs[0].rotation.x=.29;av.legs[1].rotation.x=-.29
-  return raster(av.root,170,192,920,85,96)
+function figure(color,character,angle,portrait,blade,action=''){
+ const av=runner(new Group(),color,character)
+ const p={x:0,y:portrait?-1.56:-1,z:portrait?-4:-10,yaw:angle,pitch:0,ground:true,vx:0,vz:0,hp:100,weapon:blade?8:0,skin:0,
+  use:action==='sip'?.39:action==='wrap'?.75:0,item:action==='sip'?2:1}
+ pose(av,p,0,0,{toss:action==='toss'?.34:0})
+ av.shadow.visible=false
+ if(portrait)return raster(av.root,112,112,585,56,56)
+ av.legs[0].thigh.rotation.x=.29;av.legs[1].thigh.rotation.x=-.29
+ return raster(av.root,170,192,920,85,96)
+}
+export function armor(color,angle,blade,character,action){
+ return cached([color,angle,blade,character,action].join('/'),()=>figure(color,character,angle*Math.PI/2,false,blade,action))
+}
+export function itemSprite(kind){
+ return cached(kind,()=>{
+  const m=prop(kind)
+  m.position.set(0,0,-.46)
+  m.rotation.set(kind==='sip'?.55:-.18,-.28,.07)
+  return raster(m,560,640,720,355,175)
  })
+}
+export function previews(sheet,person){
+ for(const el of sheet.querySelectorAll('[data-portrait]')){
+  const c=+el.dataset.portrait
+  const pic=cached('portrait'+c,()=>figure(c?'#f58548':'#3be6d9',c,Math.PI-.35,true,false))
+  el.getContext('2d').drawImage(pic,0,0)
+ }
+ for(const el of sheet.querySelectorAll('[data-model]')){
+  const id=+el.dataset.model,skin=person.finishes[id]||0
+  const pic=cached('model'+id+'-'+skin,()=>{
+   const g=weapon(id,skin,false),end=-g.userData.end,rear=id===4?.03:.30
+   g.rotation.set(0,-Math.PI/2+.13,.08)
+   g.position.set((rear-end)/2,id===4?.064:.031,-4)
+   return raster(g,300,96,4*Math.min(265/(end+rear),id===4?393:209),150,48)
+  })
+  el.getContext('2d').drawImage(pic,0,0)
+ }
 }
