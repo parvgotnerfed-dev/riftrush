@@ -67,6 +67,84 @@ function elimination(c,hud,x,y,s,motion){
  }
  c.restore()
 }
+// The centre of the screen stays free for the shoulder view and hit cues.
+function desktop(c,p,gun,arsenal,w,h,s){
+ const glass='#08121fe3',line='#dbeaff40',dim='#c3ced9'
+ function box(x,y,width,height,r,color){
+  c.fillStyle=color;c.beginPath();c.roundRect(x,y,width,height,r);c.fill()
+ }
+ function label(str,x,y,size,col=white,align='center',big=false,max=160){
+  c.font='800 '+size+'px '+(big?'Display':'UI')+',sans-serif'
+  c.fillStyle=col;c.textAlign=align;c.textBaseline='middle';c.fillText(str,x,y,max)
+ }
+ function stroke(color,width=1){
+  c.lineWidth=width;c.strokeStyle=color;c.stroke()
+ }
+ function icon(id,x,y,accent,key,count,wait=0,duration=1){
+  c.save();c.translate(x,y)
+  c.beginPath();c.arc(0,0,22,0,2*Math.PI);c.fillStyle=glass;c.fill();stroke(line,1.5)
+  const color=wait||count===0?'#758194':accent
+  c.beginPath();c.arc(0,0,21,-Math.PI/2,-Math.PI/2+2*Math.PI*(1-wait/duration));stroke(wait?accent:color+'a0',2)
+  if(wait){
+   label(Math.ceil(wait)+'s',0,0,17,white)
+  }else if(id==='kit'){
+   c.beginPath();c.roundRect(-4,-11,8,7,2);stroke(color,2)
+   box(-11,-8,22,17,3,color);box(-1.5,-5,3,11,0,glass);box(-5.5,-1,11,3,0,glass)
+  }else if(id==='speed'){
+   for(const dx of [-10,-1]){
+    c.beginPath();c.moveTo(dx,-8);c.lineTo(dx+8,0);c.lineTo(dx,8);stroke(color,4)
+   }
+  }else if(id==='drink'){
+   c.save();c.rotate(.31)
+   box(-7,-9,14,20,3,color);box(-6,-12,12,2,1,color)
+   c.fillStyle=glass;c.beginPath();c.moveTo(2,-7);c.lineTo(-4,2);c.lineTo(0,2)
+   c.lineTo(-2,8);c.lineTo(5,-1);c.lineTo(1,-1);c.fill();c.restore()
+  }else{
+   c.save();c.rotate(.54)
+   c.beginPath();c.arc(-6,-9,3.2,0,Math.PI*2);stroke(color,1.6)
+   box(-8,-6,16,18,6,color);box(-4,-10,10,3,1,color)
+   c.beginPath();c.moveTo(5,-9);c.lineTo(11,-1);stroke(color,2.6)
+   box(-1,-6,2,18,0,glass);box(-8,2,16,2,0,glass);c.restore()
+  }
+  if(count!=null){
+   box(9,-24,18,16,7,'#1f2b3a');label(count,18,-16,12,count?white:dim)
+  }
+  const width=key.length>1?36:18
+  box(-width/2,15,width,16,4,'#e7edf3');label(key,0,23,11,'#101c2a')
+  c.restore()
+ }
+ c.save();c.scale(s,s);c.lineCap='round';c.lineJoin='round'
+ const right=w/s-22,bottom=h/s-22,mid=h/s*.5
+ const hp=p.hp<=30?'#ff594e':p.hp<=55?'#ffbc52':mint
+ const width=Math.min(258,Math.floor(w/s*.34))
+ c.save();c.translate(22,bottom-66)
+ box(0,0,width,66,13,glass);stroke(line)
+ box(14,19,20,7,1,hp);box(20.5,12.5,7,20,1,hp)
+ label(p.hp,43,25,38,white,'left',true)
+ label('HP',102,25,12,dim,'left')
+ if(p.boost||p.shield)label(p.boost?'BOOST  '+Math.ceil(p.boost)+'s':'SHIELD',width-13,24,12,p.boost?mint:cyan,'right')
+ box(13,43,width-26,11,4,'#485563')
+ if(p.hp)box(13,43,(width-26)*p.hp/100,11,4,hp)
+ for(let i=1;i<4;i++)box(12+(width-26)*i/4,43,2,11,0,'#08121f99')
+ c.restore()
+ const spacing=Math.min(68,h/s*.134)
+ icon('kit',right-24,mid-spacing,mint,'E',p.med)
+ icon('speed',right-24,mid,cyan,'CTRL',null,p.dash,3.2)
+ icon('drink',right-24,mid+spacing,'#ffca66','F',p.drink)
+ c.translate(right,bottom)
+ box(-228,-66,228,66,13,glass);stroke(line)
+ label(gun.name.toUpperCase(),-213,-41,23,white,'left',true,112)
+ if(p.weapon!==knife){
+  label(p.mag,-50,-36,38,p.mag<gun.mag*.24?orange:white,'right',true)
+  label('/ '+gun.mag,-13,-32,14,dim,'right')
+ }
+ label(p.reload?'RELOADING':arsenal?'ARSENAL':p.weapon===5?'BURST':gun.type.toUpperCase(),-213,-19,11,p.reload?orange:dim,'left')
+ if(!arsenal){
+  for(let j=0;j<4;j++)box(-90+19*j,-12,16,3,1,p.slot===j?white:'#53606d')
+  icon('frag',-265,-37,white,'Q',null,p.grenade,12)
+ }
+ c.restore()
+}
 export class Hud{
  constructor(canvas){this.el=canvas;this.c=canvas.getContext('2d');this.reset()}
  reset(){this.feed=[];this.pops=[];this.time=0;this.flash=0;this.confirm=0;this.medal=0;this.recovery=0;this.precision=0;this.dir=0;this.attacks=[]}
@@ -150,7 +228,7 @@ export class Hud{
   for(let a of this.attacks){
    let b=angle(a.a-p.yaw)-Math.PI/2;c.beginPath();c.arc(x,y,91*s,b-.31,b+.31);c.strokeStyle='#ff3719';c.lineWidth=5;c.stroke()
   }
-  const size=mobile?.radar??(portrait?108:158)*s,l=mobile?.l??16*s,t=mobile?.y??16*s,scale=size/(g.world.radius*2)
+  const size=mobile?.radar??(portrait?108:132)*s,l=mobile?.l??16*s,t=mobile?.y??16*s,scale=size/(g.world.radius*2)
   c.save();c.translate(l+size/2,t+size/2)
   if(this.radarWorld!==g.world||size!==this.radarSize){
    this.radarWorld=g.world;this.radarSize=size
@@ -160,6 +238,9 @@ export class Hud{
    ctx.fillStyle='#0b1424bc';ctx.fillRect(0,0,map.width,map.height)
    ctx.translate(map.width/2,map.height/2);ctx.scale(scale*dpr,scale*dpr)
    for(let a of g.world.blocks){ctx.fillStyle=a.h>1.5?'#afc1cf99':'#748aa78a';ctx.fillRect(a.l,a.b,a.w,a.d)}
+  }
+  if(!mobile){
+   c.beginPath();c.roundRect(-size/2,-size/2,size,size,12*s);c.clip()
   }
   c.drawImage(this.radar,-size/2,-size/2,size,size)
   if(g.config.mode===2){
@@ -175,10 +256,15 @@ export class Hud{
   if(info)text(info,l,t+size+(mobile&&mobile.pause[1]>t?60:15),12,white,'left')
   let remaining=Math.max(0,Math.ceil((g.limit-Math.max(g.tick,0))/60)),time=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')
   const scores=g.team?g.score:[p.k,order(g).find(q=>q.id!==p.id)?.k||0]
+  c.save()
+  if(!mobile){
+   c.beginPath();c.roundRect(x-112*s,t,224*s,47*s,12*s);c.clip()
+  }
   rect(x-112*s,t,224*s,47*s,dark);rect(x-112*s,t,57*s,47*s,g.team?orange:'#1985c3');rect(x+55*s,t,57*s,47*s,g.team?'#1985c3':'#de4e26')
   text(scores[0],x-84*s,t+27*s,34,white,'center',true);text(scores[1],x+84*s,t+27*s,34,white,'center',true)
   text(time,x,t+20*s,25,remaining<21?orange:white,'center',true)
   text('GOAL  '+g.goal,x,t+35*s,10)
+  c.restore()
   text(g.config.mode===2?(g.owner===-2?'CONTESTED':g.owner===-1?'CAPTURE':g.owner===p.team?'HOLD':'RETAKE')+'  •  '+(30-Math.floor(Math.max(g.tick,0)/60)%30)+'s':modes[g.config.mode].toUpperCase(),x,t+62*s,13)
   if(g.config.mode===2){
    let [u,v]=g.world.zones[g.zone],pt=view.project(u,2.6,v),d=hypot(cam.x-u,cam.z-v)
@@ -199,29 +285,14 @@ export class Hud{
    rect(xx-230*s,yy-11*s,230*s,23*s,'#0a1324b0')
    text(e.q.name+'   '+e.w.toUpperCase()+(e.head?' ✦ ':'  ›  ')+e.r.name,xx-8*s,yy,12,e.q.id===p.id?mint:e.r.id===p.id?'#ff976b':white,'right')
   })
-  let base=mobile?.base??h-27*s
-  rect(l,base-60*s,185*s,60*s,dark)
-  text('+',l+20*s,base-30*s,32,mint,'center',true);text(p.hp,l+39*s,base-31*s,38,white,'left',true)
-  text(p.boost?'BOOST '+Math.ceil(p.boost)+'s':p.shield?'SHIELD':'HP',l+170*s,base-32*s,13,p.boost?mint:white,'right')
-  rect(l+12*s,base-15*s,160*s,6*s,'#566577');rect(l+12*s,base-15*s,p.hp*1.6*s,6*s,p.hp>30?mint:orange)
   let gun=guns[p.weapon]
-  if(!mobile){
-   rect(w-l-187*s,base-60*s,187*s,60*s,dark)
-   text(gun.name.toUpperCase(),w-l-174*s,base-36*s,gun.name.length>7?20:23,white,'left',true)
-   text(p.reload?'RELOADING':g.config.mode===3?'ARSENAL':(p.slot+1)+' / 4    '+(p.weapon===5?'BURST':gun.type.toUpperCase()),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
-   if(p.weapon!==knife)text(p.mag,w-l-48*s,base-29*s,37,p.mag<gun.mag*.24?orange:white,'right',true)
-   if(p.weapon!==knife)text('/ '+gun.mag,w-l-11*s,base-26*s,14,white,'right')
-   if(g.config.mode!==3)[p.kit,p.second,4,knife].forEach((id,j)=>{
-    let left=w-l-(251-j*63)*s
-    rect(left,base-85*s,61*s,22*s,p.slot===j?'#bf421a':dark)
-    text((j+1)+' '+guns[id].name,left+30*s,base-74*s,10)
-   })
-   let skills=['CTRL  '+(p.dash?Math.ceil(p.dash)+'s':'SPEED'),'Q  '+(p.grenade?Math.ceil(p.grenade)+'s':'FRAG'),'E  MED ×'+p.med,'F  BOOST ×'+p.drink]
-   if(g.config.mode===3)skills.splice(1,1)
-   skills.forEach((str,i)=>{
-    let pos=x+(i-skills.length/2)*110*s;rect(pos+2,base-37*s,106*s,37*s,dark);text(str,pos+55*s,base-18*s,13)
-   })
-  }
+  if(mobile){
+   let base=mobile.base
+   rect(l,base-60*s,185*s,60*s,dark)
+   text('+',l+20*s,base-30*s,32,mint,'center',true);text(p.hp,l+39*s,base-31*s,38,white,'left',true)
+   text(p.boost?'BOOST '+Math.ceil(p.boost)+'s':p.shield?'SHIELD':'HP',l+170*s,base-32*s,13,p.boost?mint:white,'right')
+   rect(l+12*s,base-15*s,160*s,6*s,'#566577');rect(l+12*s,base-15*s,p.hp*1.6*s,6*s,p.hp>30?mint:orange)
+  }else desktop(c,p,gun,g.config.mode===3,w,h,s)
   if(p.hp&&p.use){
    const med=p.item===1,ratio=1-p.use/(med?1.5:.78),col=med?mint:cyan
    c.save();c.translate(x,y);c.scale(s,s)

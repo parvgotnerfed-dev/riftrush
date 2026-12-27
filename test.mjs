@@ -305,22 +305,25 @@ for(let map=0;map<4;map++){
  let ranges=[]
  for(const speed of [2,6.45]){
   p.vz=-speed;p.vx=0
-  const knee=[],heel=[]
+  const knee=[],heel=[],height=[]
   av.phase=0
   for(let i=0;i<120;i++){
    pose(av,p,i/120,1/(120*cadence(speed)))
    av.root.updateMatrixWorld(true)
    const {shin,foot}=av.legs[0]
+   height.push(shin.getWorldPosition(new Vector3()).y)
    knee.push(-shin.rotation.x)
    heel.push(foot.localToWorld(new Vector3(0,-.094,.05)).y)
    assert(foot.localToWorld(new Vector3(0,-.094,-.16)).y>-.015)
   }
   assert(Math.min(...heel)<.012)
   assert(Math.min(...heel)>-.015)
-  ranges.push([Math.max(...knee),Math.max(...heel)])
+  ranges.push({flex:Math.max(...knee),heel:Math.max(...heel),rise:Math.max(...height)-Math.min(...height)})
  }
- assert(ranges[0][0]>.7&&ranges[1][0]>1.6)
- assert(ranges[1][1]>ranges[0][1]+.18)
+ const [walk,run]=ranges
+ assert(walk.flex>.7&&walk.flex<1.25&&run.flex>1.35&&run.flex<1.9)
+ assert(run.heel>walk.heel+.1&&run.heel<.35)
+ assert(walk.rise<.12&&run.rise>walk.rise+.04&&run.rise<.21)
  for(const direction of [-1,1]){
   p.vx=direction*6;p.vz=0
   for(let i=0;i<60;i++){

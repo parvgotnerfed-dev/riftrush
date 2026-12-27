@@ -5,7 +5,7 @@ import {cadence} from './camera.mjs?v=10'
 import {start,step} from './match.mjs?v=8'
 import {Room,clean} from './rooms.mjs?v=8'
 import {Sound} from './audio.mjs?v=10'
-import {Hud,board} from './hud.mjs?v=9'
+import {Hud,board} from './hud.mjs?v=11'
 import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=9'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
@@ -20,7 +20,7 @@ const opt={third:false,touch:matchMedia('(pointer: coarse)').matches,motion:!mat
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=10').catch(()=>null)
+let viewModule=import('./view.mjs?v=11').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -34,7 +34,7 @@ $('pause').innerHTML=icon('pause')
 function show(k,html,keep=false){
  let y=keep?sheet.scrollTop:0
  sheet.classList.toggle('updating',keep);screenName=k;sheet.hidden=!k;sheet.innerHTML=html||'';sheet.scrollTop=y
- if(k==='loadout')import('./bake.mjs?v=10').then(m=>m.previews(sheet,person)).catch(()=>{})
+ if(k==='loadout')import('./bake.mjs?v=11').then(m=>m.previews(sheet,person)).catch(()=>{})
 }
 function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
@@ -369,7 +369,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=10');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=11');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1

@@ -1,34 +1,51 @@
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
 import {finishOf} from './arena.mjs?v=8'
-import {weapon,runner,pose,prop,useHands} from './models.mjs?v=10'
-import {Group,Vector3,Color} from './engine.js'
-const lamp=new Vector3(-1,2,1).normalize()
+import {weapon,runner,pose,prop,useHands} from './models.mjs?v=11'
+import {Group,Vector3} from './engine.js'
+import {pixels} from './outfit.mjs?v=11'
 function raster(g,w,h,f,originX,originY){
- let el=document.createElement('canvas');el.width=w;el.height=h
- let ctx=el.getContext('2d'),im=ctx.createImageData(w,h),depth=new Float32Array(w*h),rgb=new Color()
+ const el=document.createElement('canvas');el.width=w;el.height=h
+ const ctx=el.getContext('2d'),im=ctx.createImageData(w,h),depth=new Float32Array(w*h)
  g.updateMatrixWorld(true)
  g.traverseVisible(m=>{
   if(!m.isMesh||!m.geometry.attributes.color)return
-  let geo=m.geometry.clone().applyMatrix4(m.matrixWorld),{position:pos,normal:n,color:col}=geo.attributes
-  function project(i){
-   let inv=-1/pos.getZ(i)
-   return [originX+pos.getX(i)*inv*f,originY-pos.getY(i)*inv*f,inv]
+  const geo=m.geometry.clone().applyMatrix4(m.matrixWorld)
+  const {position:pos,normal:n,color:col,uv}=geo.attributes
+  const atlas=pixels(m.material.map),lit=!m.material.isMeshBasicMaterial
+  const px=new Float32Array(pos.count),py=new Float32Array(pos.count)
+  const inv=new Float32Array(pos.count),light=new Float32Array(pos.count)
+  for(let i=0;i<pos.count;i++){
+   const z=inv[i]=-1/pos.getZ(i)
+   px[i]=originX+pos.getX(i)*z*f;py[i]=originY-pos.getY(i)*z*f
+   const nx=n.getX(i),ny=n.getY(i),nz=n.getZ(i)
+   const key=Math.max(0,-.53*nx+.755*ny+.39*nz)
+   const rim=Math.max(0,.78*nx+.58*ny-.33*nz)
+   light[i]=lit?.48+.16*ny+.75*key+.54*rim:1
   }
   for(let i=0;i<pos.count;i+=3){
-   let [x,y,z]=project(i),[a,b,u]=project(i+1),[c,d,v]=project(i+2)
-   if(z<0||u<0||v<0)continue
-   let k=(b-d)*(x-c)+(c-a)*(y-d)
-   if(k>=-.0001)continue
-   let light=m.material.isMeshBasicMaterial?1:.39+.76*Math.max(0,new Vector3().fromBufferAttribute(n,i).dot(lamp))
-   rgb.fromBufferAttribute(col,i).multiplyScalar(light).convertLinearToSRGB()
-   let l=Math.max(0,Math.floor(Math.min(x,a,c))),r=Math.min(w-1,Math.ceil(Math.max(x,a,c))),bot=Math.min(h-1,Math.ceil(Math.max(y,b,d)))
-   for(let j=Math.max(0,Math.floor(Math.min(y,b,d)));j<=bot;j++)for(let t=l;t<=r;t++){
-    let A=((b-d)*(t-c)+(c-a)*(j-d))/k,B=((d-y)*(t-c)+(x-c)*(j-d))/k,C=1-A-B
+   const e=i+1,k=i+2,x=px[i],y=py[i],a=px[e],b=py[e],c=px[k],d=py[k]
+   if(inv[i]<=0||inv[e]<=0||inv[k]<=0)continue
+   const area=(b-d)*(x-c)+(c-a)*(y-d)
+   if(area>=-.0001)continue
+   const l=Math.max(0,Math.ceil(Math.min(x,a,c))),r=Math.min(w-1,Math.floor(Math.max(x,a,c)))
+   const top=Math.max(0,Math.ceil(Math.min(y,b,d))),bottom=Math.min(h-1,Math.floor(Math.max(y,b,d)))
+   if(l>r||top>bottom)continue
+   const cr=Math.sqrt(col.getX(i)),cg=Math.sqrt(col.getY(i)),cb=Math.sqrt(col.getZ(i))
+   for(let j=top;j<=bottom;j++)for(let t=l;t<=r;t++){
+    const A=((b-d)*(t-c)+(c-a)*(j-d))/area,B=((d-y)*(t-c)+(x-c)*(j-d))/area,C=1-A-B
     if(A<0||B<0||C<0)continue
-    let val=z*A+u*B+v*C,index=j*w+t
+    const val=inv[i]*A+inv[e]*B+inv[k]*C,index=j*w+t
     if(depth[index]>=val)continue
     depth[index]=val
-    let o=index*4;im.data[o]=255*rgb.r;im.data[o+1]=255*rgb.g;im.data[o+2]=255*rgb.b;im.data[o+3]=255
+    let red=255,green=255,blue=255
+    if(atlas){
+     const xx=(uv.getX(i)*A+uv.getX(e)*B+uv.getX(k)*C)*atlas.width|0
+     const yy=(uv.getY(i)*A+uv.getY(e)*B+uv.getY(k)*C)*atlas.height|0
+     const q=(xx+yy*atlas.width)*4
+     red=atlas.data[q];green=atlas.data[q+1];blue=atlas.data[q+2]
+    }
+    const lum=Math.sqrt(A*light[i]+B*light[e]+C*light[k]),o=index*4
+    im.data[o]=red*cr*lum;im.data[o+1]=green*cg*lum;im.data[o+2]=blue*cb*lum;im.data[o+3]=255
    }
   }
  })
@@ -102,7 +119,7 @@ export function torso(p,color,side,action,own,run,phase=0){
    item:action==='sip'?2:1},0,0,{toss:action==='toss'?.34:0})
   av.hips.visible=av.shadow.visible=false
   av.root.position.y=-av.body.position.y
-  const res=own?2:1
+  const res=own?2.5:1
   return raster(av.root,208*res,124*res,920*res,104*res,100*res)
  })
 }

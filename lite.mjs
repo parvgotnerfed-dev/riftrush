@@ -2,7 +2,7 @@ import {sprite} from './effects.mjs?v=8'
 // Lightweight CPU renderer for machines without WebGL 2.
 import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=8'
 import {shoulder,gestures,cadence} from './camera.mjs?v=10'
-import {rifle,torso,strideFrame,itemSprite} from './bake.mjs?v=10'
+import {rifle,torso,strideFrame,itemSprite} from './bake.mjs?v=11'
 import {gear as guns,knife} from './arena.mjs?v=8'
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}

@@ -1,7 +1,7 @@
 import {sprite} from './effects.mjs?v=8'
 import * as T from './engine.js'
 import {group,mesh,flat,builder} from './geometry.mjs?v=9'
-import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=10'
+import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=11'
 export {weapon,runner}
 import {shoulder,gestures} from './camera.mjs?v=10'
 import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=8'
