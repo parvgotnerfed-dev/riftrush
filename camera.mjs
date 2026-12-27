@@ -5,7 +5,7 @@ import {cast,ray,sin,cos,hypot,clamp,knife} from './arena.mjs?v=8'
 export function shoulder(g,p,state,dt,enabled){
  if(!enabled||p.aim&&!p.use||!p.hp){state.boom=0;return null}
  const s=sin(p.yaw),c=cos(p.yaw),v=sin(p.pitch),h=cos(p.pitch)
- const back=2.26*h+.43*v,dx=.6*c-back*s,dy=.43*h-2.26*v,dz=.6*s+back*c
+ const back=2.78*h+.37*v,dx=.68*c-back*s,dy=.37*h-2.78*v,dz=.68*s+back*c
  const length=hypot(dx,dy,dz),eye=p.y+1.55
  const available=cast(g.world,p.x,eye,p.z,dx/length,dy/length,dz/length,length,.17)
  const safe=Math.max(0,Math.min(available-.055,dy<0?(eye-.16)*length/-dy:length))
@@ -25,4 +25,10 @@ export function gestures(p){
   slash:p.weapon===knife&&p.sinceShot<.34?sin(Math.PI*p.sinceShot/.34):0,
   head:!!p.headFall
  }
+}
+
+// Cycle frequency in strides per second. Each leg goes through one stance
+// and one swing per cycle. Keep contact short when the player sprints.
+export function cadence(speed){
+ return speed<.12?0:Math.min(2.65,.84+speed*.183)
 }

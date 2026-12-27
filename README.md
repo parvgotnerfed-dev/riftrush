@@ -20,8 +20,8 @@ An original arena shooter for desktop and touch browsers. Choose **Play vs bots*
 
 ## Playing
 
-- Choose Ava or Roman in Loadout. They have identical hitboxes and stats. V switches between first person (default) and shoulder view. Touch players can switch in Loadout or Settings. Scoping and tight spaces bring the camera back to eye level.
-- A gold skull with a scope ring confirms a headshot elimination. An orange skull marks other eliminations. Each weapon has its own synthesized report, and Camera motion also controls animated weapon highlights.
+- Choose Ava (varsity jacket and jeans) or Roman (hoodie and joggers) in Loadout. They have identical hitboxes and stats. V switches between first person (default) and shoulder view. Touch players can switch in Loadout or Settings. Scoping and tight spaces bring the camera back to eye level.
+- A gold skull with a scope ring confirms a headshot elimination. An orange skull marks other eliminations. Headshots have a metallic ricochet. From the second kill in a life, a rising burst of pulses marks your streak, building up to five pulses. Each weapon has its own synthesized report, and Camera motion also controls animated weapon highlights.
 
 - Move with WASD, jump with Space and tap Ctrl for a short Speed burst. Low crates are climbable by jumping. Aim with the mouse, hold left click to shoot and hold right click or Shift to scope in. Click the arena to capture the pointer if needed.
 - R reloads, Q throws a frag, 1, 2 and 3 select weapons. X or the wheel cycles through them. E uses a medkit, F drinks a boost. Tab shows standings and Esc opens the menu. With no mouse capture, drag while shooting or use arrow keys to turn and Z to fire.

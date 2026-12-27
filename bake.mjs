@@ -1,6 +1,6 @@
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
 import {finishOf} from './arena.mjs?v=8'
-import {weapon,runner,pose,prop,useHands} from './models.mjs?v=9'
+import {weapon,runner,pose,prop,useHands} from './models.mjs?v=10'
 import {Group,Vector3,Color} from './engine.js'
 const lamp=new Vector3(-1,2,1).normalize()
 function raster(g,w,h,f,originX,originY){
@@ -43,8 +43,8 @@ function cached(k,fn){
  return cache.get(k)
 }
 export function rifle(p,aim){
- return cached(p.weapon+'-'+finishOf(p)+'-'+aim,()=>{
-  let g=weapon(p.weapon,finishOf(p))
+ return cached(p.weapon+'-'+finishOf(p)+'-'+aim+'-'+p.character,()=>{
+  let g=weapon(p.weapon,finishOf(p),true,p.character)
   g.position.set(aim?0:.176,aim?-g.userData.sight:-.196,p.weapon===4?-.436:-.332)
   g.rotation.set(aim?0:.034,aim?0:.125,aim?0:-.026)
   let f=500/Math.tan(32*Math.PI/180)
@@ -53,18 +53,58 @@ export function rifle(p,aim){
   return {el,x:-muzzle.x*f/muzzle.z,y:muzzle.y*f/muzzle.z}
  })
 }
-function figure(color,character,angle,portrait,blade,action=''){
- const av=runner(new Group(),color,character)
- const p={x:0,y:portrait?-1.56:-1,z:portrait?-4:-10,yaw:angle,pitch:0,ground:true,vx:0,vz:0,hp:100,weapon:blade?8:0,skin:0,
-  use:action==='sip'?.39:action==='wrap'?.75:0,item:action==='sip'?2:1}
- pose(av,p,0,0,{toss:action==='toss'?.34:0})
- av.shadow.visible=false
- if(portrait)return raster(av.root,112,112,585,56,56)
- av.legs[0].thigh.rotation.x=.29;av.legs[1].thigh.rotation.x=-.29
- return raster(av.root,170,192,920,85,96)
+// Reuse a rig across bakes. Legs are independent of gun and team colour,
+// so an entire lobby can share the same lower-body animation frames.
+const cast=new Map(),steps=new Map()
+function actor(key,color,character){
+ if(!cast.has(key)){
+  if(cast.size>=16)cast.delete(cast.keys().next().value)
+  cast.set(key,runner(new Group(),color,character))
+ }
+ return cast.get(key)
 }
-export function armor(color,angle,blade,character,action){
- return cached([color,angle,blade,character,action].join('/'),()=>figure(color,character,angle*Math.PI/2,false,blade,action))
+function portrait(color,character){
+ const av=runner(new Group(),color,character)
+ pose(av,{x:0,y:-1.52,z:-4,yaw:Math.PI-.35,pitch:0,ground:true,vx:0,vz:0,hp:100,weapon:0,skin:0},0,0)
+ return raster(av.root,112,112,585,56,56)
+}
+export function strideFrame(p,phase,side,own){
+ const speed=Math.hypot(p.vx,p.vz),moving=p.hp&&p.ground&&speed>.44
+ const frames=own?16:10,frame=moving?Math.round(phase*frames)%frames:0
+ const gait=!p.hp?0:!p.ground?-1:!moving?0:speed<4.5?1:2
+ const angle=Math.atan2(p.vx,-p.vz)-p.yaw
+ const direction=moving?Math.round(angle*4/Math.PI)&7:0
+ const key=[p.character,side,gait,direction,frame,own].join('/')
+ if(steps.has(key)){
+  const entry=steps.get(key);steps.delete(key);steps.set(key,entry);return entry
+ }
+ const av=actor('legs'+p.character,'#ffffff',p.character)
+ const yaw=side*Math.PI/2,a=yaw+direction*Math.PI/4,v=gait===2?6.45:gait===1?2.55:0
+ av.phase=frame*2*Math.PI/frames
+ pose(av,{x:0,y:-1,z:-10,yaw,pitch:0,ground:gait!==-1,hp:100,weapon:0,skin:0,
+  vx:Math.sin(a)*v,vz:-Math.cos(a)*v},0,0)
+ const scale=own?2:1
+ av.root.updateMatrixWorld(true)
+ const frameData={legs:raster(av.hips,144*scale,108*scale,920*scale,72*scale,8*scale),hip:av.body.position.y,run:gait===2}
+ if(steps.size>=216)steps.delete(steps.keys().next().value)
+ steps.set(key,frameData)
+ return frameData
+}
+export function torso(p,color,side,action,own,run,phase=0){
+ const frame=own&&run&&!action?Math.round(phase*6)%6:0
+ const character=p.character,weapon=p.weapon
+ return cached(['shirt',color,side,character,weapon,action,own,run,frame].join('/'),()=>{
+  const av=actor(color+'/'+character,color,character)
+  const yaw=side*Math.PI/2+(own?.32:0)
+  av.phase=frame*Math.PI/3
+  pose(av,{x:0,y:0,z:-10,yaw,pitch:0,ground:true,hp:100,weapon,skin:0,
+   vx:0,vz:run?-6:0,sinceShot:2,use:action==='sip'?.39:action==='wrap'?.75:0,
+   item:action==='sip'?2:1},0,0,{toss:action==='toss'?.34:0})
+  av.hips.visible=av.shadow.visible=false
+  av.root.position.y=-av.body.position.y
+  const res=own?2:1
+  return raster(av.root,208*res,124*res,920*res,104*res,100*res)
+ })
 }
 const tools={}
 export function itemSprite(kind,progress=0){
@@ -87,7 +127,7 @@ export function itemSprite(kind,progress=0){
 export function previews(sheet,person){
  for(const el of sheet.querySelectorAll('[data-portrait]')){
   const c=+el.dataset.portrait
-  const pic=cached('portrait'+c,()=>figure(c?'#f58548':'#3be6d9',c,Math.PI-.35,true,false))
+  const pic=cached('portrait'+c,()=>portrait(c?'#f58548':'#3be6d9',c))
   el.getContext('2d').drawImage(pic,0,0)
  }
  for(const el of sheet.querySelectorAll('[data-model]')){

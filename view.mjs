@@ -1,9 +1,9 @@
 import {sprite} from './effects.mjs?v=8'
 import * as T from './engine.js'
 import {group,mesh,flat,builder} from './geometry.mjs?v=9'
-import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=9'
+import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=10'
 export {weapon,runner}
-import {shoulder,gestures} from './camera.mjs?v=8'
+import {shoulder,gestures} from './camera.mjs?v=10'
 import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=8'
 const TAU=Math.PI*2,V=(...a)=>new T.Vector3(...a)
 const palettes=[
@@ -203,7 +203,7 @@ export class View{
   this.glow=new T.PointLight('#ff9a40',0,1.6);this.hands.add(this.glow)
  }
  setup(g,opt={}){
-  this.mobile=!!opt.touch;this.third=!!opt.third;this.boom=2.4;this.reticle=null;this.lastKey=null
+  this.mobile=!!opt.touch;this.third=!!opt.third;this.boom=2.9;this.reticle=null;this.lastKey=null
   if(this.scene)dispose(this.scene)
   this.scene=new T.Scene();this.avatars=new Map();this.fx=[];this.t=0;this.recoil=0;this.zoom=0;this.shake=0;this.walk=0;this.lean=0
   this.slashTime=0;this.flashTime=0
@@ -359,8 +359,8 @@ export class View{
   let flash=this.flashTime/.055;this.flashTime=Math.max(0,this.flashTime-dt)
   if(offset||scope&&this.zoom>.87){this.lastKey=null;return}
   const skin=finishOf(p)
-  let key=p.weapon*10+skin
-  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
+  let key=p.weapon*10+skin+(p.character||0)*100
+  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin,true,p.character);this.weaponCache.set(key,gun);this.hands.add(gun)}
   // Lower the outgoing weapon, switch models off screen, then raise the new one.
   if(this.lastKey!==null&&p.drawTime>.115)key=this.lastKey
   else this.lastKey=key

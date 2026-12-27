@@ -295,3 +295,60 @@ for(let map=0;map<4;map++){
  sound.opt.muted=true;assert.equal(play('precision').length,0)
  console.log('Separate kill cues, timed item sounds and mute passed')
 }
+
+{
+ const {runner,pose}=await import('./models.mjs')
+ const {cadence}=await import('./camera.mjs')
+ const {Vector3}=await import('./engine.js')
+ const av=runner(null,'#ed4',1,true),p=start(config,humans).players[0]
+ Object.assign(p,{yaw:0,pitch:0,ground:true,x:0,y:0,z:0})
+ let ranges=[]
+ for(const speed of [2,6.45]){
+  p.vz=-speed;p.vx=0
+  const knee=[],heel=[]
+  av.phase=0
+  for(let i=0;i<120;i++){
+   pose(av,p,i/120,1/(120*cadence(speed)))
+   av.root.updateMatrixWorld(true)
+   const {shin,foot}=av.legs[0]
+   knee.push(-shin.rotation.x)
+   heel.push(foot.localToWorld(new Vector3(0,-.094,.05)).y)
+   assert(foot.localToWorld(new Vector3(0,-.094,-.16)).y>-.015)
+  }
+  assert(Math.min(...heel)<.012)
+  assert(Math.min(...heel)>-.015)
+  ranges.push([Math.max(...knee),Math.max(...heel)])
+ }
+ assert(ranges[0][0]>.7&&ranges[1][0]>1.6)
+ assert(ranges[1][1]>ranges[0][1]+.18)
+ for(const direction of [-1,1]){
+  p.vx=direction*6;p.vz=0
+  for(let i=0;i<60;i++){
+   pose(av,p,i/60,1/60)
+   const [left,right]=av.legs.map(leg=>leg.foot.getWorldPosition(new Vector3()).x)
+   assert(left<right)
+  }
+ }
+ console.log('Knee flexion, foot clearance, walk/run separation and strafing passed')
+}
+{
+ const {Sound}=await import('./audio.mjs')
+ const sound=new Sound({touch:true});sound.ctx={}
+ function cues(k,streak){
+  const events=[]
+  sound.voice=(...args)=>events.push(args)
+  sound.play(k,null,null,streak)
+  return events
+ }
+ for(const k of ['kill','precision']){
+  const base=cues(k,1)
+  for(let i=2;i<=5;i++){
+   const sequence=cues(k,i)
+   assert.deepEqual(sequence.slice(0,base.length),base)
+   assert(sequence.length>cues(k,i-1).length)
+   assert(sequence.every(v=>v[5]<.7&&v[4]>0))
+  }
+  assert.deepEqual(cues(k,6),cues(k,5))
+ }
+ console.log('Streak tiers, headshot layering and maximum cue length passed')
+}

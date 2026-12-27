@@ -183,21 +183,40 @@ export class Sound{
   else if(k==='boost'){s('triangle',220,1100,.45,.2,0,true)}
   else if(k==='heal'){[520,780,1040].forEach((f,j)=>t(f,f,.23,.17,j*.065,true))}
   else if(k==='bounce'){t(1060,540,.145,.22);n(2700,440,.096,.28)}
-  else if(k==='hit'){n(8600,2900,.079,.41);t(w?1720:920,w?2430:570,.085,.23)}
+  else if(k==='hit'){
+   n(8600,2900,.079,.41);t(w?1720:920,w?2430:570,.085,.23)
+   if(w){s('band',6750,2500,.088,.29);t(3150,2860,.155,.106,.021)}
+  }
   else if(k==='hurt'){t(159,38,.27,.52);n(1500,140,.22,.36)}
   else if(k==='precision'||k==='kill'){
-   // Layer a clipped impact and a delayed mechanical latch. Headshots
-   // have an additional, inharmonic metal ring above the weapon report.
    const head=k==='precision'
    n(head?9200:5100,640,.089,.62);t(head?243:168,36,.36,.61)
    s('band',540,1770,.154,.44,.042)
    t(135,47,.22,.32,.098);n(3600,720,.075,.36,.11)
    if(head){
-    for(const [f,g] of [[1510,.22],[2486,.16],[3790,.075]])t(f,f*.971,.56,g,.037,true)
-    s('band',8300,3000,.21,.26,.124)
+    // A sharp metal strike followed by a glassy descending ricochet.
+    s('band',8100,1700,.15,.47,.036)
+    t(2070,780,.177,.28,.057)
+    for(const [f,g] of [[1250,.24],[1954,.155],[3042,.083]])t(f,f*.981,.58,g,.117,true)
+    t(2740,2670,.175,.15,.164)
    }else{
     s('triangle',608,361,.18,.27,.058)
     t(897,834,.3,.21,.127,true)
+   }
+   // The authoritative kill event carries the streak including this kill.
+   // Delay the accents enough to let a simultaneous headshot ring through.
+   if(w>=2){
+    const tier=Math.min(5,w),at=head?.26:.18,interval=.114-.009*tier
+    const high=640+tier*107
+    s('band',420,3100,.159,.25,at-.041)
+    for(let i=0;i<tier;i++){
+     const f=high*(.64+.36*i/(tier-1)),time=at+interval*i
+     t(f*.74,f,.104,.26,time)
+     n(5700,2100,.047,.21,time)
+    }
+    const end=at+interval*(tier-1)
+    t(144,48,.285,.39,end);s('triangle',high,high*1.018,.365,.148,end,true)
+    if(tier>=4)s('band',2970,230,.45,.24,end)
    }
   }
   else if(k==='dead'){n(1600,96,.89,.53);s('triangle',230,29,.82,.48,0,true)}

@@ -1,12 +1,12 @@
 import {sprite} from './effects.mjs?v=8'
 // Lightweight CPU renderer for machines without WebGL 2.
 import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=8'
-import {shoulder,gestures} from './camera.mjs?v=8'
-import {rifle,armor,itemSprite} from './bake.mjs?v=9'
+import {shoulder,gestures,cadence} from './camera.mjs?v=10'
+import {rifle,torso,strideFrame,itemSprite} from './bake.mjs?v=10'
 import {gear as guns,knife} from './arena.mjs?v=8'
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
- setup(){this.boom=2.4;this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
+ setup(){this.cycles=new Map();this.boom=2.9;this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
  event(e,players,id){
   const [k,a,b,c]=e,p=players.find(o=>o.id===a)
   if(k==='slash'&&a===id)this.kick=.13
@@ -121,10 +121,14 @@ export class Lite{
    let pos=this.project(q.x,q.y+1,q.z)
    if(!pos||(!q.hp&&q.dead<1.74)||(q.id===p.id?!offset:!sight(g.world,p,q)))continue
    let [X,Y]=pos,r=f/Math.max(.4,local(q.x,q.y+1,q.z)[2]),col=g.team?(q.team?'#389ffc':'#f45224'):colors[q.skin]
-   let phase=sin(this.t*14+q.id)*Math.min(1,hypot(q.vx,q.vz)*.2)
+   const own=q.id===p.id
+   let phase=this.cycles.get(q.id)||0
+   if(q.hp&&q.ground)phase=(phase+dt*cadence(hypot(q.vx,q.vz)))%1
+   this.cycles.set(q.id,phase)
    let pose=((Math.round((Math.atan2(q.x-eye.x,eye.z-q.z)-q.yaw)/1.570796))%4+4)%4
    let action=gestures(q).toss?'toss':q.use?q.item===1?'wrap':'sip':''
-   let spr=armor(col,pose,q.weapon===knife,q.character,action),scale=r/92
+   const {legs,hip,run}=strideFrame(q,phase,pose,own)
+   const upper=torso(q,col,pose,action,own,run,phase),scale=r/92
    c.beginPath();c.ellipse(X,Y+r,.51*r,.13*r,0,0,Math.PI*2);c.fillStyle='#101a3655';c.fill()
    if(q.shield){c.strokeStyle='#8cffff';c.lineWidth=2;c.stroke()}
    c.save()
@@ -133,7 +137,9 @@ export class Lite{
     c.translate(X,Y+r);c.rotate((q.headFall?-1:1)*fall*1.54);c.translate(-X,-Y-r)
     c.globalAlpha=clamp((q.dead-1.74)*4,0,1)
    }
-   c.drawImage(spr,X-85*scale,Y-96*scale-Math.abs(phase)*.05*r,170*scale,192*scale);c.restore()
+   c.drawImage(legs,X-72*scale,Y-8*scale,144*scale,108*scale)
+   c.drawImage(upper,X-104*scale,Y+(1-hip)*r-100*scale,208*scale,124*scale)
+   c.restore()
   }
   for(let [j,[X,Z]] of g.world.pads.entries()){
    let pos=this.project(X,.75,Z)
