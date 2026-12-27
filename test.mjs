@@ -63,3 +63,24 @@ for(let map=0;map<4;map++){
   console.log('Arena',map,'mode',mode,'finished after',Math.ceil(g.tick/60),'seconds')
  }
 }
+{
+ let g=start({...config,size:0},[{...humans[0],second:3},humans[1]])
+ assert.equal(g.players.length,2)
+ assert(g.players.every(p=>!p.bot))
+ let [p]=g.players
+ g.tick=0
+ let swap=slot=>step(g,q=>q===p?{...empty(),act:key.swap,slot}:empty())
+ p.mag=7;p.reload=1
+ swap(2);assert.equal(p.weapon,3);assert.equal(p.reload,0)
+ p.mag=2;swap(3);assert.equal(p.weapon,4);p.mag=4
+ for(let [w,m] of [[0,7],[3,2],[4,4]]){
+  swap();assert.equal(p.weapon,w);assert.equal(p.mag,m)
+ }
+ p.hp=0;p.dead=.01;step(g,empty)
+ assert.equal(p.weapon,0);assert.equal(p.mag,guns[0].mag)
+ swap(2);assert.equal(p.mag,guns[3].mag)
+ let a=start({...config,mode:3},humans);a.tick=0
+ step(a,()=>({...empty(),act:key.swap,slot:3}))
+ assert.equal(a.players[0].weapon,0)
+ console.log('Human-only room, three magazines, respawn and Arsenal restrictions passed')
+}

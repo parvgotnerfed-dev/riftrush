@@ -1,5 +1,5 @@
 // Original procedural sounds. No samples or remote audio.
-import {family,cos,sin,hypot,clamp} from './arena.mjs'
+import {family,cos,sin,hypot,clamp} from './arena.mjs?v=5'
 export class Sound{
  constructor(opt){this.opt=opt;this.playing=false;this.beat=0}
  wake(){
@@ -21,9 +21,9 @@ export class Sound{
  volume(){if(this.ctx)this.out.gain.setTargetAtTime(this.opt.muted?0:this.opt.volume/100,this.ctx.currentTime,.018)}
  voice(type,hz,end,dur,gain,delay=0,pan=0,echo=false,attack=.003){
   const c=this.ctx;if(!c||gain<.0002||this.opt.muted)return
-  let t=c.currentTime+delay,noise=type==='noise',s=noise?c.createBufferSource():c.createOscillator(),e=c.createGain(),f=s
+  let t=c.currentTime+delay,noise=type==='noise'||type==='band',s=noise?c.createBufferSource():c.createOscillator(),e=c.createGain(),f=s
   if(noise){
-   s.buffer=this.noise;f=c.createBiquadFilter();f.type='lowpass';f.Q.value=.7;s.connect(f)
+   s.buffer=this.noise;f=c.createBiquadFilter();f.type=type==='band'?'bandpass':'lowpass';f.Q.value=type==='band'?1.6:.7;s.connect(f)
   }else s.type=type
   f.frequency.setValueAtTime(hz,t);f.frequency.exponentialRampToValueAtTime(Math.max(14,end),t+dur*.78)
   e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(gain,t+attack);e.gain.exponentialRampToValueAtTime(.0001,t+dur)
@@ -53,21 +53,37 @@ export class Sound{
  }
  play(k,x,z,w=0,me=null){
   if(!this.ctx||this.opt.muted)return
-  let pan=0,m=1
+  let pan=0,m=1,distance=0
   if(me&&x!=null){
    let dx=x-me.x,dz=z-me.z,d=hypot(dx,dz)
+   distance=d
    pan=clamp((dx*cos(me.yaw)+dz*sin(me.yaw))/(d||1),-.98,.98)
    m=.64/(1+(d/8)**1.85)
   }
   let s=(type,f,end,d,g,delay=0,echo=false)=>this.voice(type,f,end,d,g*m,delay,pan,echo)
   let n=(...a)=>s('noise',...a),t=(...a)=>s('sine',...a)
   if(k==='shot'){
-   let tint=1+w*.022;w=family[w];let f=tint*[134,197,86,73,155][w]*(.94+Math.random()*.12),d=[.23,.156,.56,.74,.31][w]
-   t(f*1.5,31,d,.78,0,true);n(9400,540,.058,.84);n(f*22,96,d*1.38,.75,.006,true)
-   s('triangle',f*2,46,d*.59,.36);n(6800,1200,.063,.19,.048)
-   if(w===3){s('sawtooth',1260,72,.51,.082,.012,true);n(2700,860,.15,.35,.47)}
-   if(w===2){n(3600,700,.18,.31,.34);n(6800,700,.139,.3,.51)}
-  }else if(k==='blast'){n(4500,58,1.43,1.49,0,true);t(110,19,.96,1.24);n(2600,120,.94,.65,.16,true)}
+   // Initial crack, barrel report, reflections and nearby action noise.
+   let kind=family[w],pitch=[1,1.08,1,.92,1,1.07,.85,1.18,1.23,1.15,.73,.96,.88][w]*(.96+Math.random()*.08)
+   let body=[150,206,104,96,178][kind]*pitch,tail=[.36,.24,.57,.78,.29][kind]/pitch
+   let brightness=pitch/(1+distance*.055),power=[.88,.67,1,1,.78][kind]
+   m*=power
+   this.voice('noise',Math.min(14500,11800*brightness),980,.046,.79*m,0,pan,false,.0006)
+   s('band',body*14,body*3,.108,.61,.003)
+   n(body*7,85,tail,.97,.005)
+   t(body,42,tail*.61,.41,.002)
+   n(1420*brightness,170,tail*1.45,.34,.04+Math.random()*.023,true)
+   if(!me){
+    let cycle=w===2?.26:w===3?.39:.022+Math.random()*.015
+    s('band',4300*pitch,1160,.058,.21,cycle)
+    s('band',1650*pitch,570,.064,.17,cycle+(cycle>.2?.16:.019))
+   }
+  }else if(k==='blast'){
+   m=Math.min(.96,m*2.25)
+   n(8300,480,.135,.97);t(122,27,.7,.76)
+   n(1300,55,1.38,1.22,.017,true);s('band',470,67,1.6,.63,.084,true)
+   for(let j=0;j<5;j++)n(3200+Math.random()*3000,630,.1,.12,.16+j*.074+Math.random()*.05)
+  }
   else if(k==='step'){n(630,80,.125,.34);n(3300,370,.099,.104,.023);t(125,44,.085,.127)}
   else if(k==='jump'||k==='toss'){n(640,2150,.25,.22);t(71,175,.2,.12)}
   else if(k==='dash'){n(4100,225,.49,.61,0,true);s('triangle',427,38,.41,.24)}

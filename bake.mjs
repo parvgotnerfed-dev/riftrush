@@ -1,5 +1,5 @@
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
-import {weapon,runner} from './view.mjs?v=4'
+import {weapon,runner} from './view.mjs?v=5'
 import {Group,Vector3,Color} from './engine.js'
 const lamp=new Vector3(-1,2,1).normalize()
 function raster(g,w,h,f,originX,originY){

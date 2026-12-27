@@ -1,13 +1,14 @@
+import {sprite} from './effects.mjs?v=5'
 // Lightweight CPU renderer for machines without WebGL 2.
-import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs'
-import {rifle,armor} from './bake.mjs'
-import {guns} from './arena.mjs'
+import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=5'
+import {rifle,armor} from './bake.mjs?v=5'
+import {guns} from './arena.mjs?v=5'
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
  setup(){this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
  event(e,players,id){
   const [k,a,b,c]=e,p=players.find(o=>o.id===a)
-  if(k==='blast')this.blasts.push({x:a,y:b,z:c,t:.55})
+  if(k==='blast')this.blasts.push({x:a,y:b,z:c,t:1})
   if(k==='shot'&&p)this.traces.push({x:p.x,y:p.y+1.25,z:p.z,end:c[0],t:.11,own:a===id})
  }
  shot(){this.kick=.11}
@@ -128,7 +129,7 @@ export class Lite{
     rect(u-r,v-r,2*r,2*r,'#29bb9e');rect(u-.24*r,v-r,.48*r,2*r,'white');rect(u-r,v-.24*r,2*r,.48*r,'white')
    }
   }
-  for(let b of g.bombs){let pos=this.project(b.x,b.y,b.z);if(pos)rect(...pos,12,12,'#ff3000')}
+  for(let b of g.bombs){let pos=this.project(b.x,b.y,b.z);if(pos){let r=clamp(.38*f/(dist(p,b)||.1),6,45);rect(pos[0]-r/2,pos[1]-r/2,r,r,'#343e32');rect(pos[0]-r/2,pos[1]-r/8,r,r/4,b.fuse%12<6?'#ff491d':'#ffe78d')}}
   this.traces=this.traces.filter(t=>(t.t-=dt)>0)
   for(let q of this.traces){let A=q.own?[x+h*.18,h*.77]:this.project(q.x,q.y,q.z),B=this.project(...q.end)
    if(A&&B){c.beginPath();c.moveTo(...A);c.lineTo(...B);c.strokeStyle='#ffe598';c.stroke()}
@@ -136,18 +137,20 @@ export class Lite{
   this.blasts=this.blasts.filter(b=>(b.t-=dt)>0)
   for(let b of this.blasts){
    let pt=this.project(b.x,b.y,b.z);if(!pt)continue
-   let r=f*2.6/Math.max(.5,dist(p,b)),grad=c.createRadialGradient(...pt,0,...pt,r)
-   grad.addColorStop(0,'#fff775');grad.addColorStop(.5,'#ff6026');grad.addColorStop(1,'#ff331100')
-   c.globalAlpha=b.t*1.6;rect(pt[0]-r,pt[1]-r,2*r,2*r,grad);c.globalAlpha=1
+   let age=1-b.t,r=f*(1+Math.sqrt(age)*2.8)/Math.max(.5,dist(p,b))
+   for(let [type,opacity] of [['smoke',b.t*.76],['fire',1-age*2.5],['flash',1-age*7]]){
+    if(opacity<=0)continue
+    c.globalAlpha=opacity;c.drawImage(sprite(type),pt[0]-r,pt[1]-r*(1+age),2*r,2*r)
+   }
+   c.globalAlpha=1
   }
   if(!this.zoom||p.optic<2&&family[p.weapon]!==3){
    let gun=rifle(p,this.zoom),kick=Math.max(this.kick,0)*7,rl=p.use?1:sin(Math.PI*p.reload/guns[p.weapon].reload)
    let bob=opt.motion&&!this.zoom?Math.min(1,hypot(p.vx,p.vz)*.2)*sin(this.t*13):0
    c.save();c.translate(x+bob*h*.012,y+h*(rl*.24-kick*.035+Math.abs(bob)*.01));c.scale(h*.001,h*.001);c.rotate(-rl*.46)
    if(this.kick>.048){
-    let grad=c.createRadialGradient(gun.x,gun.y,0,gun.x,gun.y,95)
-    grad.addColorStop(0,'#fffbd8');grad.addColorStop(.28,'#ffb51c');grad.addColorStop(1,'#ff751900')
-    rect(gun.x-95,gun.y-95,190,190,grad)
+    let r=[84,66,110,125,55][family[p.weapon]]
+    c.drawImage(sprite('flash'),gun.x-r,gun.y-r,r*2,r*2)
    }
    c.drawImage(gun.el,-260,-58);c.restore()
   }

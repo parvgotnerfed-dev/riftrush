@@ -1,17 +1,17 @@
-import {dt,move,angle,clamp} from './arena.mjs'
-import {snapshot,start} from './match.mjs'
+import {dt,weapons,move,angle,clamp} from './arena.mjs?v=5'
+import {snapshot,start} from './match.mjs?v=5'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Runner'
 const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0
 const safe=(n,m)=>Number.isFinite(n)?clamp(n,-m,m):0
-function profile(p,id){return {id,name:clean(p.name),kit:integer(p.kit,12)===4?0:integer(p.kit,12),optic:integer(p.optic,3),skin:integer(p.skin,5)}}
-const prefix='riftrush-v1-'
+function profile(p,id){return {id,name:clean(p.name),...weapons(p),optic:integer(p.optic,3),skin:integer(p.skin,5)}}
+const prefix='riftrush-v2-'
 function send(conn,msg){
  if(conn?.open)try{conn.send(msg)}catch{}
 }
 function input(i,rtt){
  return {seq:integer(i.seq,100000),x:safe(i.x,1),z:safe(i.z,1),yaw:angle(safe(i.yaw,10000)),pitch:safe(i.pitch,1.42),
-  fire:!!i.fire,aim:!!i.aim,act:integer(i.act,127),rewind:Math.round((Math.min(rtt,230)*.5+78)/16.67)}
+  fire:!!i.fire,aim:!!i.aim,act:integer(i.act,127),slot:integer(i.slot,3),rewind:Math.round((Math.min(rtt,230)*.5+78)/16.67)}
 }
 export class Room{
  constructor(code,person,config,hooks){
@@ -90,7 +90,7 @@ export class Room{
   let l=this.links.get(p.id)
   if(!l)return null
   // Recover a lost simulation tick without teleporting through walls.
-  if(l.queue.length>4&&p.hp){let i=l.queue.shift();move(this.game.world,p,i);l.queue[0].act|=i.act&124}
+  if(l.queue.length>4&&p.hp){let i=l.queue.shift();move(this.game.world,p,i);let next=l.queue[0];if(!(next.act&8))next.slot=i.slot;next.act|=i.act&124}
   return l.queue.shift()
  }
  sync(g,events){

@@ -1,4 +1,4 @@
-import {guns,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs'
+import {guns,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=5'
 const white='#fff8ed',orange='#ff642b',cyan='#55e1ff',mint='#55ffc6',dark='#101b29d9'
 export function board(g,id){
  return '<table><tr><th>Runner</th><th>K</th><th>D</th><th>HS</th><th>Damage</th></tr>'+order(g).map(q=>'<tr class="'+(q.id===id?'you':'')+'"><td>'+(g.team?'<span style="color:'+(q.team?'#09acff':orange)+'">◆ </span>':'')+q.name+(q.bot?' · CPU':'')+'</td><td>'+q.k+'</td><td>'+q.d+'</td><td>'+q.heads+'</td><td>'+q.damage+'</td></tr>').join('')+'</table>'
@@ -118,11 +118,16 @@ export class Hud{
   rect(l+12*s,base-15*s,160*s,6*s,'#566577');rect(l+12*s,base-15*s,p.hp*1.6*s,6*s,p.hp>30?mint:orange)
   let gun=guns[p.weapon]
   rect(w-l-187*s,base-60*s,187*s,60*s,dark)
-  text(gun.name.toUpperCase(),w-l-174*s,base-36*s,23,white,'left',true)
-  text(p.reload?'RELOADING':p.weapon===5?'BURST':gun.type.toUpperCase(),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
+  text(gun.name.toUpperCase(),w-l-174*s,base-36*s,gun.name.length>7?20:23,white,'left',true)
+  text(p.reload?'RELOADING':g.config.mode===3?'ARSENAL':(p.slot+1)+' / 3    '+(p.weapon===5?'BURST':gun.type.toUpperCase()),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
   text(p.mag,w-l-48*s,base-29*s,37,p.mag<gun.mag*.24?orange:white,'right',true)
   text('/ '+gun.mag,w-l-11*s,base-26*s,14,white,'right')
   if(!mobile){
+   if(g.config.mode!==3)[p.kit,p.second,4].forEach((id,j)=>{
+    let left=w-l-(187-j*63)*s
+    rect(left,base-85*s,61*s,22*s,p.slot===j?'#bf421a':dark)
+    text((j+1)+' '+guns[id].name,left+30*s,base-74*s,10)
+   })
    let skills=['SHIFT  '+(p.dash?Math.ceil(p.dash)+'s':'DASH'),'Q  '+(p.grenade?Math.ceil(p.grenade)+'s':'FRAG'),'E  MED ×'+p.med,'F  BOOST ×'+p.drink]
    if(g.config.mode===3)skills.splice(1,1)
    skills.forEach((str,i)=>{

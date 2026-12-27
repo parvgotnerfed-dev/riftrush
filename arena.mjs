@@ -3,27 +3,32 @@ export const dt=1/60, sin=Math.sin, cos=Math.cos, hypot=Math.hypot, clamp=(n,a,b
 export const modes=['Deathmatch','Team clash','Control','Arsenal']
 export const maps=['Outpost 09','Nightfall','Frostline','Colossus']
 export const rules=['Every runner for themselves. Reach the elimination target first.','Orange against blue. Each elimination scores for your squad.','Hold the marked ring without an enemy inside. The point moves every 30s.','Each elimination switches your weapon. Race through the weapon ladder.']
-export const levels=['Rookie','Veteran','Elite']
+export const levels=['Easy','Normal','Hard','Elite']
 export const skins=['Signal','Icebreaker','Volt','Orchid','Gold rush','Carbon']
 export const colors=['#ff4c18','#22dcef','#b4f03a','#bc71ff','#ffb521','#485066']
 export const guns=[
  // magazine, cadence, reload, body damage, still spread, pellets, multiplier, effective range
- ['R-31','Assault rifle',30,.104,1.55,23,.009,1,1.8,31],
- ['Viper','Submachine gun',36,.067,1.32,16,.018,1,1.6,16],
- ['Breaker','Scattergun',7,.74,1.95,17,.112,10,1.35,9],
- ['Longshot','Rail sniper',5,1.02,2.15,85,.015,1,2.1,65],
- ['Kestrel','Heavy pistol',12,.245,1.1,36,.013,1,1.9,25],
- ['Trident','Burst rifle',27,.082,1.65,27,.008,1,1.7,36],
- ['Titan','Light machine gun',75,.115,3.3,25,.017,1,1.6,37],
- ['Needle','Marksman rifle',14,.335,1.84,48,.006,1,2,52],
- ['Fang','Micro SMG',28,.052,1.26,13,.023,1,1.5,13],
- ['Dynamo','Auto shotgun',12,.306,2.47,12,.132,7,1.3,8],
- ['Omen','Heavy sniper',3,1.53,2.81,105,.032,1,1.8,86],
- ['Halo','Pulse carbine',24,.139,1.45,29,.005,1,1.66,35],
- ['Cinder','Double barrel',2,.215,1.29,19,.135,12,1.25,7]
+ ['M4A1','Assault rifle',30,.104,1.55,23,.009,1,1.8,31],
+ ['MP5','Submachine gun',36,.067,1.32,16,.018,1,1.6,16],
+ ['M870','Pump shotgun',7,.74,1.95,17,.112,10,1.35,9],
+ ['AWM','Bolt-action sniper',5,1.02,2.15,85,.015,1,2.1,65],
+ ['USP .45','Heavy pistol',12,.245,1.1,36,.013,1,1.9,25],
+ ['M16A4','Burst rifle',27,.082,1.65,27,.008,1,1.7,36],
+ ['M249','Light machine gun',75,.115,3.3,25,.017,1,1.6,37],
+ ['MK 14','Marksman rifle',14,.335,1.84,48,.006,1,2,52],
+ ['Micro Uzi','Micro SMG',28,.052,1.26,13,.023,1,1.5,13],
+ ['AA-12','Auto shotgun',12,.306,2.47,12,.132,7,1.3,8],
+ ['M82A1','Heavy sniper',3,1.53,2.81,105,.032,1,1.8,86],
+ ['HK416','Carbine',24,.139,1.45,29,.005,1,1.66,35],
+ ['S686','Double barrel',2,.215,1.29,19,.135,12,1.25,7]
 ].map(([name,type,mag,rate,reload,dmg,spread,pellets,multi,range])=>({name,type,mag,rate,reload,dmg,spread,pellets,multi,range}))
 export const targets=[[8,15,25],[15,30,50],[30,60,100],[6,13,26]]
 export const primaries=[0,1,2,3,5,6,7,8,9,10,11,12]
+export function weapons({kit,second}){
+ if(!primaries.includes(kit))kit=0
+ if(!primaries.includes(second)||second===kit)second=kit===2?0:2
+ return {kit,second}
+}
 export const ladder=[0,1,7,2,5,6,3,8,11,9,10,12,4]
 export const family=[0,1,2,3,4,0,0,3,1,2,3,0,2]
 export const sights=['Reflex','2×','4×','6×']

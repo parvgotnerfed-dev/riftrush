@@ -1,6 +1,7 @@
+import {sprite} from './effects.mjs?v=5'
 import * as T from './engine.js'
 const {mergeGeometries}=T
-import {family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs'
+import {family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=5'
 const TAU=Math.PI*2,V=(...a)=>new T.Vector3(...a)
 const palettes=[
  {sky:'#4596d9',haze:'#ffe9c7',fog:'#f4d4b8',floor:'#c6b7a1',line:'#f8eee2',body:'#eadcca',dark:'#425365',trim:'#ff5724',alt:'#248ca2',rock:'#b46b4b',shadow:'#474969'},
@@ -234,7 +235,7 @@ export function weapon(w,skin,arms=true){
   for(let j=0;j<5;j++)box(j===0?trim:light,(j-2)*.017,.023,.029,.009,.029,.005,0,0,0,true)
  }
  if(id===6){tube(steel,0,-.163,-.256,.148,.189,14,0,0,Math.PI/2);tube(trim,0,-.163,-.256,.123,.196,14,0,0,Math.PI/2)}
- if(id===12||id===10){for(let s of [-1,1])barrel(black,-end+.148,.046,.36,.017,s*.057)}
+ if(id===12){for(let s of [-1,1])barrel(black,-end+.148,.046,.36,.017,s*.057)}
  if(id===11||id===5)for(let j=0;j<6;j++)box(id===11?light:trim,0,.031,-.4-j*.03,.174,.086,.016,0,0,0,true)
  if(id===8||id===9)box(trim,0,.066,-.228,.165,.04,.203)
  if(id===7)barrel(black,-end,.072,.35)
@@ -258,7 +259,7 @@ export function weapon(w,skin,arms=true){
   box(trim,.112,-.17,.057,.18,.191,.062,-.39,.37)
   box(body,.146,-.209,.167,.19,.201,.175,-.39,.37)
  }
- g.userData.end=-end-.06
+ g.userData.end=-end-(id===7?.18:.06)
  return finish()
 }
 export function runner(scene,color){
@@ -316,12 +317,25 @@ export class View{
   this.hands=new T.Scene()
   this.hands.add(new T.HemisphereLight('#ffffff','#b4afc4',1.88))
   let l=new T.DirectionalLight('#fff0cc',2.38);l.position.set(-1,2,1);this.hands.add(l)
-  this.flash=mesh(this.hands,new T.OctahedronGeometry(.17),flat('#ffdb77',{transparent:true,opacity:.87}))
-  this.flash.add(new T.PointLight('#ffae38',1.8,2))
+  this.flareMap=new T.CanvasTexture(sprite('flash'));this.flareMap.colorSpace=T.SRGBColorSpace
+  this.flash=mesh(this.hands,new T.PlaneGeometry(),flat('white',{map:this.flareMap,transparent:true,depthWrite:false}))
+  this.glow=new T.PointLight('#ff9a40',0,1.6);this.hands.add(this.glow)
  }
  setup(g){
   if(this.scene)dispose(this.scene)
   this.scene=new T.Scene();this.avatars=new Map();this.fx=[];this.t=0;this.recoil=0;this.zoom=0;this.shake=0;this.walk=0;this.lean=0
+  this.flashTime=this.throwTime=this.swapTime=0
+  this.flame=new T.PointLight('#ff8431',0,10)
+  this.scene.add(this.flame)
+  this.sprites={}
+  for(let kind of ['flash','fire','smoke']){
+   let map=new T.CanvasTexture(sprite(kind));map.colorSpace=T.SRGBColorSpace
+   let geo=new T.PlaneGeometry()
+   this.sprites[kind]=Array.from({length:kind==='flash'?10:18},()=>{
+    let o=mesh(this.scene,geo,flat('white',{map,transparent:true,depthWrite:false}))
+    o.visible=false;return o
+   })
+  }
   const world=g.world
   scenery(this.scene,world)
   this.kits=world.pads.map(([x,z])=>{
@@ -333,7 +347,12 @@ export class View{
   })
   this.ring=mesh(this.scene,new T.CylinderGeometry(3.6,3.6,.36,56,1,true),flat('#ffec94',{transparent:true,opacity:.65,side:T.DoubleSide}))
   this.ring.visible=g.config.mode===2
-  this.orbs=Array.from({length:8},()=>mesh(this.scene,new T.IcosahedronGeometry(.183,1),flat('#ff431c')))
+  this.orbs=Array.from({length:8},()=>{
+   let o=mesh(this.scene,new T.IcosahedronGeometry(.155,1),new T.MeshLambertMaterial({color:'#474939'}))
+   mesh(o,new T.CylinderGeometry(.064,.081,.08,8),flat('#232a36'),0,.15,0)
+   mesh(o,new T.CylinderGeometry(.158,.158,.052,12),flat('#ff5514'))
+   return o
+  })
   let arr=new Float32Array(650*3)
   for(let j=0;j<arr.length;j++)arr[j]=(Math.random()-.5)*(j%3===1?19:52)
   let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(arr,3))
@@ -351,18 +370,39 @@ export class View{
  burst(x,y,z,color,n=16,force=6){
   for(let j=0;j<n;j++)this.particle(j%3?color:'#ffeca3',x,y,z,.035+Math.random()*.096,.2+Math.random()*.41,(Math.random()-.5)*force,Math.random()*force*.8,(Math.random()-.5)*force)
  }
- shot(w){this.flashTime=.062;this.recoil=[.62,.46,1.45,1.8,.95][family[w]]}
+ puff(kind,x,y,z,size,time,drift=0){
+  const pool=this.sprites[kind],o=pool.find(o=>!o.visible)||pool.shift()
+  if(o.visible)pool.push(o)
+  o.visible=true;o.position.set(x,y,z)
+  o.userData={size,time,age:0,spin:Math.random()*TAU,dx:drift*(Math.random()-.5),dz:drift*(Math.random()-.5)}
+ }
+ shot(w){this.flashTime=.055;this.flashSize=[.32,.235,.44,.49,.21][family[w]]*(.82+Math.random()*.34)
+  this.flash.rotation.z=Math.random()*TAU;this.recoil=[.62,.46,1.45,1.8,.95][family[w]]}
  event(e,players,id){
   let [k,a,b,c]=e,p=players.find(o=>o.id===a),q=players.find(o=>o.id===b)
   if(k==='shot'&&p){
    let right=sin(p.yaw),forward=-cos(p.yaw)
+   if(a!==id)this.puff('flash',p.x+right*.92-forward*.22,p.y+1.32+sin(p.pitch)*.92,p.z+forward*.92+right*.22,.76,.07)
    for(let end of c){
-    this.particle(a===id?'#fff3a2':'#ff8545',p.x+right*.82-forward*.22,p.y+1.32+sin(p.pitch)*.82,p.z+forward*.82+right*.22,.019,.082,0,0,0,end)
-    this.burst(...end,'#ffac53',4,3)
+    this.particle(a===id?'#fff3a2':'#ff8545',p.x+right*.82-forward*.22,p.y+1.32+sin(p.pitch)*.82,p.z+forward*.82+right*.22,.011,.055,0,0,0,end)
+    this.burst(...end,'#ffac53',3,3)
    }
   }
   if(k==='kill'&&q)this.burst(q.x,q.y+1,q.z,'#ff4f28',32,9)
-  if(k==='blast'){this.burst(a,b,c,'#ff5522',52,14);this.shake=.18}
+  if(k==='toss'&&a===id)this.throwTime=.37
+  if(k==='swap'&&a===id)this.swapTime=.225
+  if(k==='blast'){
+   this.flame.position.set(a,b+.45,c);this.flame.intensity=58
+   this.puff('flash',a,b+.18,c,6,.15)
+   for(let j=0;j<7;j++){
+    let x=a+sin(2.4*j)*j*.18,z=c+cos(2.4*j)*j*.18
+    this.puff('fire',x,b+.33+j*.13,z,3.8-j*.27,.29+Math.random()*.13,3)
+    this.puff('smoke',x,b+.45+j*.1,z,4.5,1.06+Math.random()*.36,2)
+   }
+   this.burst(a,b,c,'#ff8124',30,17)
+   let me=players.find(q=>q.id===id),d=me?hypot(a-me.x,c-me.z):0
+   this.shake=Math.max(this.shake,.24*clamp(1-d/20,0,1))
+  }
   if(k==='hit'&&b===id)this.shake=.115
  }
  draw(g,p,id,dt,opt,look){
@@ -383,7 +423,16 @@ export class View{
   cam.fov=opt.fov-this.zoom*(p.optic?opt.fov-[0,43,25,16][p.optic]:family[p.weapon]===3?opt.fov-24:17)+(p.burst?9:0)*motion
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
   this.shake=Math.max(0,this.shake-dt)
-  this.recoil*=Math.exp(-dt*13);this.flashTime=(this.flashTime||0)-dt
+  this.recoil*=Math.exp(-dt*13);this.throwTime=Math.max(0,this.throwTime-dt);this.swapTime=Math.max(0,this.swapTime-dt)
+  this.flame.intensity*=Math.exp(-dt*15)
+  for(let kind in this.sprites)for(let o of this.sprites[kind])if(o.visible){
+   const u=o.userData,f=u.age/u.time,smoke=kind==='smoke'
+   if(f>=1){o.visible=false;continue}
+   o.quaternion.copy(cam.quaternion);o.rotateZ(u.spin+f*.64)
+   o.scale.setScalar(u.size*(kind==='flash'?1:.43+Math.sqrt(f)*.82))
+   o.material.opacity=smoke?Math.min(f*3,.56)*(1-f):1-f
+   o.position.x+=u.dx*dt;o.position.z+=u.dz*dt;o.position.y+=smoke?dt*1.4:dt*.55;u.age+=dt
+  }
   for(let av of this.avatars.values())av.root.visible=false
   for(let q of g.players){
    if(q.id===p.id||!q.hp)continue
@@ -394,7 +443,7 @@ export class View{
    av.body.rotation.x=q.pitch*.68;av.ring.visible=q.shield>0;av.shadow.position.y=.018-q.y
   }
   this.kits.forEach((k,j)=>{k.visible=!g.kits[j];k.children[1].rotation.y=t*1.7;k.children[1].position.y=.72+sin(t*3.2)*.12})
-  this.orbs.forEach((o,j)=>{let b=g.bombs[j];o.visible=!!b;if(b)o.position.set(b.x,b.y,b.z)})
+  this.orbs.forEach((o,j)=>{let b=g.bombs[j];o.visible=!!b;if(b){o.position.set(b.x,b.y,b.z);o.rotation.x=b.fuse*.21;o.children[1].material.color.set(b.fuse%12<6?'#ff370a':'#ffed79')}})
   let [x,z]=g.world.zones[g.zone];this.ring.position.set(x,.18,z);this.ring.material.color.set(['#ff581d','#22dcff'][g.owner]||'#ffec94')
   this.dust.position.y=5-(t%8);this.dust.rotation.y=t*.017
   for(let o of this.pool)if(o.visible){
@@ -403,15 +452,23 @@ export class View{
    if(!u.line){u.vy-=14*dt;o.position.x+=u.vx*dt;o.position.z+=u.vz*dt;o.position.y+=u.vy*dt;o.rotation.x+=dt*7;o.rotation.z+=dt*11}
   }
   this.r.clear();this.r.render(this.scene,cam)
+  let flash=this.flashTime/.055;this.flashTime=Math.max(0,this.flashTime-dt)
   if(scope&&this.zoom>.87)return
   let key=p.weapon*10+p.skin
   if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,p.skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
   for(let [j,m] of this.weaponCache)m.visible=j===key
   let gun=this.weaponCache.get(key),f=this.zoom,rl=p.use?1:sin(Math.PI*p.reload/guns[p.weapon].reload),rec=this.recoil
+  rl=Math.max(rl,sin(Math.PI*this.throwTime/.37),this.swapTime/.225)
   gun.position.set((.226+bob*.012)*(1-f)-rl*.085,-.227+f*.072+Math.abs(bob)*.012-rl*.125+rec*.022,-.402+rec*.068+f*.055)
   gun.rotation.set(.034+rec*.084+rl*.4-.034*f,.125*(1-f)+rl*.55,-.026*(1-f)-rl*.94+this.lean)
-  this.flash.visible=this.flashTime>0
-  if(this.flash.visible){this.flash.position.copy(gun.localToWorld(V(0,0,gun.userData.end)));this.flash.rotation.z=t*97;this.flash.scale.set(.66,.66,1.9)}
+  this.flash.visible=flash>0
+  this.glow.intensity=flash*1.45
+  if(this.flash.visible){
+   this.flash.position.copy(gun.localToWorld(V(0,0,gun.userData.end-.018)))
+   this.glow.position.copy(this.flash.position);this.glow.position.y+=.08
+   this.flash.scale.setScalar(this.flashSize*(.7+.3*flash)*(1-.3*f))
+   this.flash.material.opacity=Math.sqrt(flash)
+  }
   this.r.clearDepth();this.r.render(this.hands,this.handCam)
  }
  project(x,y,z){

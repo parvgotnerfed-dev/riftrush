@@ -1,31 +1,31 @@
-import {dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,family} from './arena.mjs'
-import {start,step} from './match.mjs'
-import {Room,clean} from './rooms.mjs?v=3'
-import {Sound} from './audio.mjs'
-import {Hud,board} from './hud.mjs?v=4'
-import {icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs'
+import {dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=5'
+import {start,step} from './match.mjs?v=5'
+import {Room,clean} from './rooms.mjs?v=5'
+import {Sound} from './audio.mjs?v=5'
+import {Hud,board} from './hud.mjs?v=5'
+import {icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=5'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
 const person={name:'Runner',kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored('profile')}
 person.name=clean(person.name)
+Object.assign(person,weapons(person))
+let editSlot="kit"
 const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
-let config={mode:0,map:0,size:6,diff:1,length:1,...stored('config')}
+let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
+let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=4').catch(()=>null)
-function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
+let viewModule=import('./view.mjs?v=5').catch(()=>null)
+function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
 function title(){
- $('buttons').innerHTML=btn('solo','Solo play','big hot','play')+btn('friends','Multiplayer','big','group')+btn('loadout','Loadout','tile','kit')+btn('career','Career','tile','cup')
- $('profile').innerHTML='<div class="rank">'+icon('rank')+'</div><div><strong>'+person.name+icon('edit')+'</strong><small>Level '+lv(person.xp)+'</small><div class="track"><div style="width:'+(person.xp%500)/5+'%"></div></div></div>'
- $('tools').innerHTML=[['help','Controls','help'],['volume','Toggle sound',opt.muted?'mute':'volume'],['settings','Settings','settings'],['full','Fullscreen','full']].map(([k,n,i])=>btn(k,'','tool',i,'aria-label="'+n+'" title="'+n+'"')).join('')
- $('music').className=opt.music&&!opt.muted?'':'off'
- $('music').innerHTML='<i><b></b><b></b><b></b><b></b></i> MUSIC '+(opt.music?'ON':'OFF')
+ $('buttons').innerHTML=btn('solo','Play vs bots','big hot','play')+btn('friends','Multiplayer','big','group')
+ $('profile').innerHTML=icon('rank')+'<strong>'+person.name+'</strong>'+icon('edit')
+ $('tools').innerHTML=btn('settings','','tool','settings','aria-label="Settings"')
  document.body.classList.toggle('mobile',opt.touch)
 }
 $('pause').innerHTML=icon('pause')
-$('embers').innerHTML=Array.from({length:20},()=>'<i style="left:'+Math.random()*86+'%;top:'+(24+Math.random()*90)+'%;animation-delay:-'+Math.random()*10+'s"></i>').join('')
 function show(k,html,keep=false){
  let y=keep?sheet.scrollTop:0
  screenName=k;sheet.hidden=!k;sheet.innerHTML=html||'';sheet.scrollTop=y
@@ -34,7 +34,7 @@ function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
 function configScreen(keep=false){show('setup',setup(config,hostSetup),keep)}
 function friends(){
- show('friends',panel('Multiplayer','<p>Host a private match for up to eight players. Invite friends by link or room code. Fill empty slots with bots if you like.</p>'+actions(btn('host','Create room','primary','group'))+'<label>Room code</label><div class="row"><input id="code" maxlength="5" autocomplete="off" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:5px" value="'+invite+'">'+btn('join','Join','alt','next')+'</div><p style="margin-top:18px">Uses direct browser connections. Keep the host tab open and active.</p>'))
+ show('friends',panel('Multiplayer','<p>Private matches for up to 8 friends. Bots are off by default.</p>'+actions(btn('loadout','Loadout','alt','kit'),btn('host','Create room','primary','group'))+'<label>Room code</label><div class="row"><input id="code" maxlength="5" autocomplete="off" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:5px" value="'+invite+'">'+btn('join','Join','alt','next')+'</div><p style="margin-top:18px">Uses direct browser connections. Keep the host tab open and active.</p>'))
 }
 function lobby(){
  if(!room||g)return
@@ -52,7 +52,15 @@ function connect(code){
   fail(msg){quit();toast(msg)},
   drop(id){
    let p=g?.players.find(p=>p.id===id)
-   if(p&&!g.over){p.bot=true;toast(p.name+' left. A bot took over.')}
+   if(!p||g.over)return
+   if(g.config.size){p.bot=true;toast(p.name+' left. A bot took over.');return}
+   g.players=g.players.filter(q=>q!==p)
+   g.bombs=g.bombs.filter(b=>b.id!==id)
+   toast(p.name+' left.')
+   if(new Set(g.players.map(q=>q.team)).size<2){
+    g.over=true;g.winner=-1
+    room.sync(g,[]);finish()
+   }
   },
   begin(game){room.game=game;me=room.id;begin(game)},
   events(list){if(g&&!loading)events(list)},
@@ -95,7 +103,13 @@ function focusGame(){
 function back(){
  if(screenName==='setup'&&hostSetup)return friends()
  if(['settings','help'].includes(screenName)&&paused)return pause()
- if(screenName==='loadout'&&returnTo==='setup')return configScreen()
+ if(screenName==='loadout'){
+  if(returnTo==='setup')return configScreen()
+  if(returnTo==='friends')return friends()
+  if(returnTo==='career')return click('career')
+ }
+ if(screenName==='help')return click('settings')
+ if(screenName==='career')return click('profile')
  if(['connecting','lobby','results'].includes(screenName))return quit()
  if(screenName==='confirm')return pause()
  if(screenName==='pause')return resume()
@@ -105,12 +119,13 @@ function click(action){
  let [k,val]=action.split(':'),n=Number(val)
  switch(k){
  case 'back':back();break
- case 'profile':show(k,panel('Callsign','<label>Player name</label><input id="name" maxlength="14" autocomplete="off" value="'+person.name+'">'+actions(btn('save','Save','primary'))));$('name').select();break
+ case 'profile':show(k,panel('Callsign','<label>Player name</label><input id="name" maxlength="14" autocomplete="off" value="'+person.name+'">'+actions(btn('career','Career','alt','cup'),btn('save','Save','primary'))));$('name').select();break
  case 'save':person.name=clean($('name').value);save();title();show('');break
  case 'solo':case 'host':
-  hostSetup=k==='host';if(!hostSetup&&!config.size)config.size=6
+  hostSetup=k==='host';config.size=hostSetup?0:offlineSize
   if(opt.touch)full();configScreen();break
- case 'mode':case 'map':config[k]=n;save();configScreen(true);break
+ case 'style':if(+(config.mode===1||config.mode===2)!==n)config.mode=n;save();configScreen(true);break
+ case 'map':config[k]=n;save();configScreen(true);break
  case 'friends':friends();break
  case 'create':connect('');break
  case 'join':{
@@ -130,18 +145,26 @@ function click(action){
  case 'resume':resume();break
  case 'confirm':show(k,panel('Leave match?','<p>'+(room?.host?'This will end the match for everyone.':'Progress for this match will be lost.')+'</p>'+actions(btn('pause','Cancel'),btn('leave','Leave match','primary'))));break
  case 'leave':quit();break
- case 'loadout':returnTo=screenName;show(k,loadout(person));break
+ case 'loadout':returnTo=screenName;editSlot='kit';show(k,loadout(person,editSlot));break
+ case 'slot':editSlot=val;show('loadout',loadout(person,editSlot),true);break
  case 'kit':case 'skin':case 'optic':
   if(k==='skin'&&n>lv(person.xp))return toast('Unlock this finish at level '+n+'.')
-  person[k]=n;show('loadout',loadout(person),true);save();break
+  if(k==='kit'){
+   let other=editSlot==='kit'?'second':'kit'
+   if(person[other]===n)person[other]=person[editSlot]
+   k=editSlot
+  }
+  person[k]=n;show('loadout',loadout(person,editSlot),true);save();break
  case 'career':
   show(k,panel('Career','<p>'+person.name+' &nbsp; / &nbsp; Level '+lv(person.xp)+' · '+person.xp%500+' / 500 XP</p>'+stats([['Matches',person.matches],['Wins',person.wins],['K / D',(person.kills/Math.max(person.deaths,1)).toFixed(2)],['Eliminations',person.kills],['Headshots',person.hs],['Best streak',person.best]])+'<p>Saved on this device. Each finished match grants XP. Earn more for wins, eliminations and headshots.</p>'+actions(btn('loadout','Loadout','primary','kit'))));break
- case 'volume':opt.muted=!opt.muted;audio.volume();title();save();break
- case 'music':opt.music=!opt.music;if(opt.music)opt.muted=false;audio.volume();title();save();break
+ case 'volume':opt.muted=!opt.muted;audio.volume();title();save();click("settings");break
  case 'full':full(true);break
  case 'help':show(k,help(opt.touch));break
- case 'settings':show(k,options(opt,opt.touch));break
- case 'toggle':opt[val]=!opt[val];show('settings',options(opt,opt.touch),true);title();save();break
+ case 'settings':show(k,options(opt,opt.touch),screenName==='settings');break
+ case 'toggle':
+  opt[val]=!opt[val]
+  if(val==='music'&&opt.music){opt.muted=false;audio.volume()}
+  click('settings');title();save();break
  }
 }
 document.addEventListener('pointerdown',()=>audio.wake(),{capture:true})
@@ -151,8 +174,8 @@ document.addEventListener('click',e=>{
  else if(e.target===sheet)back()
 })
 document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('button')&&!e.target.closest('button').contains(e.relatedTarget))audio.play('hover')})
-document.addEventListener('change',e=>{let k=e.target.dataset.key;if(k){config[k]=+e.target.value;save()}})
-document.addEventListener('input',e=>{let o=e.target,k=o.dataset.opt;if(k){opt[k]=+o.value;o.parentNode.querySelector('b').textContent=o.value;if(k==='volume'){opt.muted=false;audio.volume();title()}save()}})
+document.addEventListener('change',e=>{let k=e.target.dataset.key;if(k){config[k]=+e.target.value;if(!hostSetup)offlineSize=config.size;save();if(k==='mode'||k==='size')configScreen(true)}})
+document.addEventListener('input',e=>{let o=e.target,k=o.dataset.opt;if(k){opt[k]=+o.value;o.parentNode.querySelector('b').textContent=o.value;if(k==='volume'){opt.muted=false;audio.volume();sheet.querySelector('[data-do=volume] span').textContent='Mute'}save()}})
 let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,networkEvents=[],lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
 function clearInput(){
  let y=controls.yaw,v=controls.pitch
@@ -175,7 +198,7 @@ window.addEventListener('keydown',e=>{
  if(e.repeat)return
  keys.add(e.code);audio.wake()
  let act={ShiftLeft:1,ShiftRight:1,Space:2,KeyR:4,KeyQ:16,KeyE:32,KeyF:64,KeyX:8}[e.code]
- if(e.code==='Digit1'&&own().weapon===4||e.code==='Digit2'&&own().weapon!==4)act=8
+ if(/^Digit[123]$/.test(e.code)){act=8;controls.slot=+e.code[5]}
  if(act)controls.act|=act
  if(e.code==='Tab'){score.hidden=false;score.innerHTML=board(g,me)}
 })
@@ -186,7 +209,9 @@ document.addEventListener('pointerlockchange',()=>{
 })
 window.addEventListener('blur',()=>{if(active())pause()})
 window.addEventListener('contextmenu',e=>{if(g)e.preventDefault()})
-window.addEventListener('wheel',e=>{if(active()&&Math.abs(e.deltaY)>1)controls.act|=8})
+window.addEventListener('wheel',e=>{if(active()&&Math.abs(e.deltaY)>1&&performance.now()>(controls.scrollAt||0)){
+ controls.act|=8;controls.slot=(own().slot+(e.deltaY>0?1:2))%3+1;controls.scrollAt=performance.now()+140
+}})
 window.addEventListener('mousemove',e=>{if(active()&&!opt.touch&&(document.pointerLockElement||mouse||e.buttons===2))turn(e.movementX,e.movementY)})
 function touchUI(){
  let portrait=innerWidth<innerHeight
@@ -237,7 +262,7 @@ window.addEventListener('pointerup',up);window.addEventListener('pointercancel',
 window.addEventListener('resize',()=>{if(opt.touch){clearInput();touchUI();if(g&&own()){controls.yaw=own().yaw;controls.pitch=own().pitch}}})
 function input(){
  let p=own()
- if(p.life!==lastLife){controls.yaw=p.yaw;controls.pitch=p.pitch;controls.act=0;setAim(false);lastLife=p.life}
+ if(p.life!==lastLife){controls.yaw=p.yaw;controls.pitch=p.pitch;controls.act=controls.slot=0;setAim(false);lastLife=p.life}
  if(paused)return {...empty(),yaw:p.yaw,pitch:p.pitch,seq:++seq}
  const held=k=>keys.has(k)?1:0
  if(held('ArrowLeft')||held('ArrowRight'))turn((held('ArrowRight')-held('ArrowLeft'))*19,0)
@@ -251,7 +276,7 @@ function input(){
  }
  let i={...controls,seq:++seq,x:held('KeyD')-held('KeyA')+joy.x,z:held('KeyW')-held('KeyS')+joy.z,
   fire:controls.fire||clickShot||!!held('KeyZ')}
- controls.act=0;clickShot=false
+ controls.act=controls.slot=0;clickShot=false
  return i
 }
 function localShot(w){
@@ -293,7 +318,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=4');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=5');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g);toast('Using software graphics on this device.')
  }
  clearInput();touchUI();lastLife=own().life;controls.yaw=own().yaw;controls.pitch=own().pitch
@@ -319,7 +344,7 @@ function loop(now){
    let p=own()
    if(g.tick>=0){
     let i=input();room.predict(p,i)
-    if(p.hp&&i.fire&&!p.reload&&p.mag&&now-lastShot>=guns[p.weapon].rate*1000){localShot(p.weapon);lastShot=now}
+    if(p.hp&&i.fire&&!p.reload&&!p.use&&!(i.act&8)&&p.cool<=.018&&p.mag&&now-lastShot>=guns[p.weapon].rate*1000){localShot(p.weapon);lastShot=now}
    }else if(p){p.yaw=controls.yaw;p.pitch=controls.pitch}
   }else{
    if(g.tick<0){own().yaw=controls.yaw;own().pitch=controls.pitch}
@@ -348,9 +373,9 @@ function loop(now){
  hud.draw(g,p,cam,view,seconds,opt.touch,info)
  if(now>labelsAt){
   labelsAt=now+130
-  if(opt.touch)for(let k of ['med','drink','dash','grenade']){
+  if(opt.touch)for(let k of ['med','drink','dash','grenade','swap']){
    let el=document.querySelector('[data-t="'+k+'"] small')
-   if(el)el.textContent=k==='med'||k==='drink'?p[k]:p[k]?Math.ceil(p[k])+'s':''
+   if(el)el.textContent=k==='swap'?(p.slot+1)+'/3':k==='med'||k==='drink'?p[k]:p[k]?Math.ceil(p[k])+'s':''
   }
   if(!score.hidden)score.innerHTML=board(g,me)
  }

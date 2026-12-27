@@ -1,4 +1,4 @@
-import {dt,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs'
+import {dt,weapons,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=5'
 const random=Math.random, pick=a=>a[Math.floor(random()*a.length)]
 const botNames=['Juno','Knox','Mako','Silva','Kite','Rei','Dune','Rook','Echo','Kuro','Nyx','Atlas']
 const graphs=[]
@@ -36,7 +36,7 @@ export function start(config,roster){
  for(let j=0;j<n;j++){
   let human=roster[j],kit=human?.kit??[0,1,2,0,3,1,0,2][j]
   let p={id:human?.id??(10000+j),name:human?.name??botNames[j],bot:!human,team:team?j%2:j,
-   kit,optic:human?.optic??0,skin:human?.skin??j%6,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
+   ...weapons({kit,second:human?.second}),optic:human?.optic??0,skin:human?.skin??j%6,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
   spawn(game,p);game.players.push(p)
  }
  return game
@@ -55,20 +55,31 @@ function spawn(g,p){
  }
  let w=g.config.mode===3?ladder[p.k%13]:p.kit
  Object.assign(p,loc,{yaw:Math.atan2(-loc.x,loc.z),pitch:0,vx:0,vy:0,vz:0,ground:true,aim:false,hp:100,
-  weapon:w,mag:guns[w].mag,reserve:guns[4].mag,life:p.life+1,shield:g.tick<0?.65:1.6,
+  weapon:w,slot:0,mag:guns[w].mag,ammo:[guns[w].mag,guns[p.second].mag,guns[4].mag],life:p.life+1,shield:g.tick<0?.65:1.6,
   dash:0,burst:0,cool:0,reload:0,grenade:0,boost:0,med:1,drink:1,use:0,item:0,rounds:0,dead:0,killer:-1,last:-1000,fired:-1000,heat:0,regen:0})
  g.brains.set(p.id,{think:0,goal:null,side:1,switch:0,target:-1,react:0,err:0,vertical:0})
 }
+// A bot commits to a short volley, then has to settle its aim again.
+// Timings are simulation ticks, independent of the device's frame rate.
+const skill=[
+ {reaction:56,volley:13,rest:47,spread:.108,close:.66,turn:.048,speed:.58},
+ {reaction:38,volley:19,rest:29,spread:.070,close:.48,turn:.070,speed:.74},
+ {reaction:24,volley:26,rest:17,spread:.046,close:.32,turn:.098,speed:.86},
+ {reaction:14,volley:36,rest:9,spread:.025,close:.16,turn:.148,speed:.98}
+]
 function think(g,p){
- let b=g.brains.get(p.id),i=empty(),diff=g.config.diff
+ let b=g.brains.get(p.id),i=empty(),diff=g.config.diff,level=skill[diff]
  let enemies=g.players.filter(q=>q.hp>0&&q.team!==p.team).sort((a,c)=>dist(p,a)-dist(p,c))
  let target=enemies.find(q=>q.id===b.target)
  if(--b.think<=0||!target&&b.target>=0){
   b.think=5+Math.floor(random()*4)
   target=enemies.find(q=>!q.shield&&sight(g.world,p,q))
-  if(b.target!==target?.id)b.react=g.tick+[36,23,11][diff]+random()*9
+  if(b.target!==target?.id){
+   b.react=g.tick+level.reaction+random()*12
+   b.until=0
+  }
   b.target=target?.id??-1
-  let jitter=[.078,.041,.021][diff]
+  let jitter=target?Math.hypot(level.spread,level.close/Math.max(2,dist(p,target))):0
   b.err=(random()*2-1)*jitter;b.vertical=(random()*2-1)*jitter*.7
   let dest=enemies[0]||{x:0,z:0}
   if(g.config.mode===2&&(p.id%3||g.owner!==p.team)){
@@ -84,22 +95,28 @@ function think(g,p){
  if(--b.switch<=0){b.switch=28+random()*48;b.side=random()<.5?-1:1}
  let goal=b.goal||p,dx=goal.x-p.x,dz=goal.z-p.z
  if(!target&&diff&&p.drink&&random()<.004)i.act|=64
- let yaw=Math.atan2(dx,-dz),pitch=0,speed=[.64,.85,1][diff]
+ let yaw=Math.atan2(dx,-dz),pitch=0,speed=level.speed
  if(target){
   let d=dist(p,target)
   yaw=Math.atan2(target.x-p.x,p.z-target.z)+b.err
-  pitch=Math.atan2(target.y-p.y-[.54,.36,.16][diff],Math.max(.1,d))+b.vertical
-  i.fire=g.tick>b.react&&Math.abs(angle(yaw-p.yaw))<.13&&random()<[.24,.55,.93][diff]
+  pitch=Math.atan2(target.y-p.y-[.57,.48,.34,.23][diff],Math.max(.1,d))+b.vertical
+  if(b.until&&g.tick>=b.until){
+   b.until=0;b.react=g.tick+level.rest*(.8+random()*.4)
+  }
+  if(g.tick>=b.react&&Math.abs(angle(yaw-p.yaw))<.12&&!p.reload&&!p.use){
+   if(!b.until)b.until=g.tick+level.volley
+   i.fire=true
+  }
   i.aim=d>13&&p.weapon!==2
   if(g.config.mode!==2||g.owner===p.team&&d<7){
    let approach=clamp((d-(p.weapon===2?3:p.weapon===3?16:9))*.26,-.68,1)
    dx=sin(yaw)*approach+cos(yaw)*b.side*.74;dz=-cos(yaw)*approach+sin(yaw)*b.side*.74
   }
   if(diff&&p.hp<43&&p.med&&!p.use&&random()<.015)i.act|=32
-  if(diff&&d>7&&d<18&&random()<.002*diff&&!p.grenade)i.act|=16
-  if(diff&&p.hp<64&&random()<.009*diff&&!p.dash)i.act|=1
+  if(diff>=2&&d>7&&d<18&&random()<.001*(diff-1)&&!p.grenade)i.act|=16
+  if(diff>=2&&p.hp<64&&random()<.006*(diff-1)&&!p.dash)i.act|=1
  }else if(p.mag<guns[p.weapon].mag*.48)i.act|=4
- let turn=[.071,.108,.19][diff]
+ let turn=level.turn
  i.yaw=p.yaw+clamp(angle(yaw-p.yaw),-turn,turn);i.pitch=p.pitch+(pitch-p.pitch)*.25
  let f=speed/Math.max(1,hypot(dx,dz))
  i.x=(dx*cos(i.yaw)+dz*sin(i.yaw))*f;i.z=(dx*sin(i.yaw)-dz*cos(i.yaw))*f
@@ -159,7 +176,7 @@ function bomblets(g){
    g.events.push(['blast',b.x,b.y,b.z])
    if(owner)for(let q of g.players){
     let x=q.x-b.x,y=q.y+1-b.y,z=q.z-b.z,d=hypot(x,y,z)||.001
-    if(d<6&&cast(g.world,b.x,b.y,b.z,x/d,y/d,z/d,d)>=d-.01)hurt(g,owner,q,Math.min(125,160-26*d),false,5)
+    if(d<6&&cast(g.world,b.x,b.y,b.z,x/d,y/d,z/d,d)>=d-.01)hurt(g,owner,q,Math.min(125,160-26*d),false,-1)
    }
   }
  }
@@ -206,8 +223,15 @@ export function step(g,get){
   }
   if(p.use)continue
   if(i.act&8&&g.config.mode!==3){
-   p.rounds=0;p.weapon=p.weapon===4?p.kit:4;[p.mag,p.reserve]=[p.reserve,p.mag];p.reload=0;p.cool=Math.max(.23,p.cool)
-   g.events.push(['swap',p.id])
+   let next=i.slot>=1&&i.slot<=3?i.slot-1:(p.slot+1)%3
+   if(next!==p.slot){
+    p.ammo[p.slot]=p.mag
+    p.slot=next
+    p.weapon=[p.kit,p.second,4][next]
+    p.mag=p.ammo[next]
+    p.rounds=0;p.reload=0;p.heat=0;p.cool=Math.max(.23,p.cool)
+    g.events.push(['swap',p.id])
+   }
   }
   if(i.act&16&&!p.grenade&&g.config.mode!==3){
    p.grenade=12;p.shield=0
