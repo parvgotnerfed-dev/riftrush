@@ -1,7 +1,7 @@
 import {sprite} from './effects.mjs?v=8'
 import * as T from './engine.js'
-import {group,mesh,flat,builder} from './geometry.mjs?v=8'
-import {weapon,runner,pose,animateFinish,prop} from './models.mjs?v=8'
+import {group,mesh,flat,builder} from './geometry.mjs?v=9'
+import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=9'
 export {weapon,runner}
 import {shoulder,gestures} from './camera.mjs?v=8'
 import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=8'
@@ -278,7 +278,11 @@ export class View{
     if(!this.mobile||a===id&&j===0)this.burst(...end,'#ffac53',3,3)
    }
   }
-  if(k==='kill'&&q)this.burst(q.x,q.y+(e[4]?1.72:1.18),q.z,e[4]?'#ffca54':'#e2c39a',9,3)
+  if(k==='kill'&&q){
+   const head=e[4],y=q.y+(head?1.71:1.19)
+   this.burst(q.x,y,q.z,head?'#ffcf59':'#fa7840',head?23:15,head?5:3)
+   if(head)this.puff('flash',q.x,y,q.z,.57,.105)
+  }
   if(k==='blast'){
    this.flame.position.set(a,b+.45,c);this.flame.intensity=58
    this.puff('flash',a,b+.18,c,6,.15)
@@ -294,6 +298,7 @@ export class View{
   if(k==='hit'&&b===id)this.shake=.115
  }
  draw(g,p,id,dt,opt,look){
+  this.motion=opt.motion
   const w=innerWidth,h=innerHeight
   const ratio=Math.min(devicePixelRatio,opt.touch?1:1.65,Math.sqrt((opt.touch?410000:2350000)/(w*h)))*this.scale
   let cam=this.camera,t=this.t+=dt
@@ -363,7 +368,7 @@ export class View{
   const gun=this.weaponCache.get(key),f=this.zoom,rec=this.recoil
   animateFinish(gun,t,!opt.motion)
   const reload=p.reload?sin(Math.PI*p.reload/guns[p.weapon].reload):0
-  const use=p.use?sin(Math.PI*p.use/(p.item===1?1.5:.78)):0
+  const use=p.use?Math.min(1,Math.min(useProgress(p),1-useProgress(p))*7):0
   const dip=Math.max(use,act.swap,act.toss?sin(act.toss*Math.PI):0),sprint=p.burst?1:0
   const rl=Math.max(reload,dip)
   const lift=p.weapon===knife?.226:.196,depth=p.weapon===knife?.402:p.weapon===4?.436:.332
@@ -378,9 +383,8 @@ export class View{
     item.position.set(-.19+.12*u,-.26+.36*u,-.36-.35*u*u)
     item.rotation.set(.28+u,.14,-.32)
    }else{
-    const sip=kind==='sip'
-    item.position.set(-.156+.061*use,-.39+(sip?.321:.242)*use+.009*sin(t*23),-.424+(sip?.122:.02)*use)
-    item.rotation.set(sip?use*1.15:-.22,-.25,sip?-.28:.18+.08*sin(t*18))
+    useHands(item,p)
+    gun.visible=use<.97
    }
   }
   if(p.weapon===knife){

@@ -1,6 +1,6 @@
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
 import {finishOf} from './arena.mjs?v=8'
-import {weapon,runner,pose,prop} from './models.mjs?v=8'
+import {weapon,runner,pose,prop,useHands} from './models.mjs?v=9'
 import {Group,Vector3,Color} from './engine.js'
 const lamp=new Vector3(-1,2,1).normalize()
 function raster(g,w,h,f,originX,originY){
@@ -66,11 +66,21 @@ function figure(color,character,angle,portrait,blade,action=''){
 export function armor(color,angle,blade,character,action){
  return cached([color,angle,blade,character,action].join('/'),()=>figure(color,character,angle*Math.PI/2,false,blade,action))
 }
-export function itemSprite(kind){
+const tools={}
+export function itemSprite(kind,progress=0){
+ // Cache a small set of frames for devices without a WebGL context.
+ if(kind!=='toss'){
+  const frame=Math.round(progress*12)
+  return cached(kind+frame,()=>{
+   const m=tools[kind]??=prop(kind),med=kind==='wrap'
+   useHands(m,{item:med?1:2,use:(med?1.5:.78)*(1-frame/12)})
+   return raster(m,480,224,316,240,22)
+  })
+ }
  return cached(kind,()=>{
   const m=prop(kind)
   m.position.set(0,0,-.46)
-  m.rotation.set(kind==='sip'?.55:-.18,-.28,.07)
+  m.rotation.set(-.18,-.28,.07)
   return raster(m,560,640,720,355,175)
  })
 }

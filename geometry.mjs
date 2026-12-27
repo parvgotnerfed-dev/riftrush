@@ -6,7 +6,7 @@ function mesh(parent,geometry,material,x=0,y=0,z=0){
 }
 function flat(color,extra){return new T.MeshBasicMaterial({color,...extra})}
 // Batch each rigid part into one draw call, with face colours baked into the mesh.
-function builder(parent,cell=0,night=false){
+function builder(parent,cell=0,night=false,smooth=false){
  // Keep nearby static geometry together so Three can discard whole off-camera
  // sections. A single rigid model (e.g. a weapon) still uses one batch per material.
  const buckets=new Map()
@@ -42,7 +42,7 @@ function builder(parent,cell=0,night=false){
  function finish(){
   let lit,bright
   for(let [parts,glows] of buckets.values()){
-   if(parts.length)mesh(parent,mergeGeometries(parts),lit??=new T.MeshLambertMaterial({vertexColors:true,flatShading:true}))
+   if(parts.length)mesh(parent,mergeGeometries(parts),lit??=new T.MeshLambertMaterial({vertexColors:true,flatShading:!smooth}))
    if(glows.length)mesh(parent,mergeGeometries(glows),bright??=flat('white',{vertexColors:true}))
   }
   return parent

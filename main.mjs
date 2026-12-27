@@ -1,11 +1,11 @@
 import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=8'
-import {mountTouch} from './mobile.mjs?v=8'
+import {mountTouch} from './mobile.mjs?v=9'
 import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=8'
 import {start,step} from './match.mjs?v=8'
 import {Room,clean} from './rooms.mjs?v=8'
-import {Sound} from './audio.mjs?v=8'
-import {Hud,board} from './hud.mjs?v=8'
-import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=8'
+import {Sound} from './audio.mjs?v=9'
+import {Hud,board} from './hud.mjs?v=9'
+import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=9'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
@@ -19,7 +19,7 @@ const opt={third:false,touch:matchMedia('(pointer: coarse)').matches,motion:!mat
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=8').catch(()=>null)
+let viewModule=import('./view.mjs?v=9').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -33,7 +33,7 @@ $('pause').innerHTML=icon('pause')
 function show(k,html,keep=false){
  let y=keep?sheet.scrollTop:0
  sheet.classList.toggle('updating',keep);screenName=k;sheet.hidden=!k;sheet.innerHTML=html||'';sheet.scrollTop=y
- if(k==='loadout')import('./bake.mjs?v=8').then(m=>m.previews(sheet,person)).catch(()=>{})
+ if(k==='loadout')import('./bake.mjs?v=9').then(m=>m.previews(sheet,person)).catch(()=>{})
 }
 function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
@@ -210,7 +210,7 @@ document.addEventListener('input',e=>{let o=e.target,k=o.dataset.opt;if(k){opt[k
 let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,rightHeld=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,networkEvents=[],lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
 function clearInput(){
  let y=controls.yaw,v=controls.pitch
- touchLayout?.close();keys.clear();controls=empty();controls.yaw=y;controls.pitch=v;joy={x:0,z:0};mouse=rightHeld=clickShot=false;pointers.clear()
+ keys.clear();controls=empty();controls.yaw=y;controls.pitch=v;joy={x:0,z:0};mouse=rightHeld=clickShot=false;pointers.clear()
  for(let el of document.querySelectorAll('#touch .on'))el.classList.remove('on')
  if($('knob'))$('knob').style.transform=''
 }
@@ -263,7 +263,6 @@ window.addEventListener('pointerdown',e=>{
  if(!active())return
  let b=e.target.closest('[data-t]')
  if(!b&&e.target!==$('world'))return
- if(!b)touchLayout?.close()
  if(e.pointerType==='mouse'&&!b){
   if(!opt.touch&&!document.pointerLockElement)focusGame()
   return
@@ -272,11 +271,7 @@ window.addEventListener('pointerdown',e=>{
  if(b&&[...pointers.values()].some(a=>a.b===b))return
  const pointer={x:e.clientX,y:e.clientY,k,b}
  pointers.set(e.pointerId,pointer)
- if(k==='swap'){touchLayout.toggle(own());return}
- touchLayout?.close()
- if(k.startsWith('equip')){
-  controls.act|=key.swap;controls.slot=Number(k.slice(-1));setAim(false);return
- }
+ if(k==='swap'){setAim(false);controls.slot=0}
  if(k==='pad')pad(e,pointer)
  else if(k==='aim')setAim(!controls.aim)
  else if(k==='fire')controls.fire=clickShot=true
@@ -373,7 +368,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=8');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=9');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1

@@ -170,18 +170,36 @@ export class Sound{
    }
   }
   else if(k==='reload'||k==='swap'||k==='ready'){n(7400,880,.11,.43);t(480,135,.074,.17);n(4500,360,.167,.29,.112);t(220,81,.09,.16,.128)}
-  else if(k==='sip'){for(let i=0;i<3;i++){t(214,435,.14,.24,i*.17);n(1400,260,.21,.18,i*.17)}}
-  else if(k==='wrap'){n(3900,240,.39,.17);n(3100,550,.31,.16,.45)}
+  else if(k==='sip'){
+   // Tab snap, escaping gas and two short swallows at the top of the lift.
+   n(8700,3200,.068,.37);t(1840,1280,.099,.14,.013)
+   s('band',6700,3500,.29,.29,.038)
+   for(const at of [.295,.461]){t(354,156,.112,.27,at);s('band',640,304,.15,.35,at+.014);t(139,301,.071,.13,at+.037)}
+  }
+  else if(k==='wrap'){
+   n(6300,430,.133,.3)
+   for(const at of [.21,.66,1.09]){s('band',860,4100,.24,.3,at);n(3240,630,.19,.26,at+.087)}
+  }
   else if(k==='boost'){s('triangle',220,1100,.45,.2,0,true)}
   else if(k==='heal'){[520,780,1040].forEach((f,j)=>t(f,f,.23,.17,j*.065,true))}
   else if(k==='bounce'){t(1060,540,.145,.22);n(2700,440,.096,.28)}
   else if(k==='hit'){n(8600,2900,.079,.41);t(w?1720:920,w?2430:570,.085,.23)}
   else if(k==='hurt'){t(159,38,.27,.52);n(1500,140,.22,.36)}
-  else if(k==='precision'){
-   t(196,43,.36,.53);s('band',5400,1450,.115,.47)
-   t(2450,2380,.42,.17,.031,true);t(1290,1250,.47,.22,.055)
+  else if(k==='precision'||k==='kill'){
+   // Layer a clipped impact and a delayed mechanical latch. Headshots
+   // have an additional, inharmonic metal ring above the weapon report.
+   const head=k==='precision'
+   n(head?9200:5100,640,.089,.62);t(head?243:168,36,.36,.61)
+   s('band',540,1770,.154,.44,.042)
+   t(135,47,.22,.32,.098);n(3600,720,.075,.36,.11)
+   if(head){
+    for(const [f,g] of [[1510,.22],[2486,.16],[3790,.075]])t(f,f*.971,.56,g,.037,true)
+    s('band',8300,3000,.21,.26,.124)
+   }else{
+    s('triangle',608,361,.18,.27,.058)
+    t(897,834,.3,.21,.127,true)
+   }
   }
-  else if(k==='kill'){t(174,39,.46,.56);[550,825,1100].forEach((f,j)=>s('triangle',f,f,.34,.32,j*.047,true))}
   else if(k==='dead'){n(1600,96,.89,.53);s('triangle',230,29,.82,.48,0,true)}
   else if(k==='win'||k==='loss'){(k==='win'?[220,330,440,554,660,880]:[330,294,247,165]).forEach((f,j)=>s('triangle',f,f,1.07,.34,j*.14,true))}
   else if(k==='tick'||k==='go'){t(k==='go'?1080:600,k==='go'?1080:600,k==='go'?.52:.18,.26,0,true)}

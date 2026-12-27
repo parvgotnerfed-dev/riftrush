@@ -178,7 +178,7 @@ for(let map=0;map<4;map++){
  for(let w=0;w<=8;w++)for(let j=0;j<(w===8?1:6);j++){
   const model=weapon(w,j)
   assert(Number.isFinite(model.userData.end))
-  for(let part of model.children)assert(part.geometry.attributes.position.array.every(Number.isFinite))
+  model.traverse(part=>{if(part.isMesh)assert(part.geometry.attributes.position.array.every(Number.isFinite))})
  }
  console.log('All gun finishes and knife geometry passed')
 }
@@ -240,4 +240,58 @@ for(let map=0;map<4;map++){
  assert(shots[3].length>shots[0].length*3)
  assert(shots[3].slice(30000,34500).some(n=>Math.abs(n)>.08))
  console.log('Eight firing sounds, level limits and delayed AWM bolt cycle passed')
+}
+
+{
+ const {runner,pose,prop,useHands}=await import('./models.mjs')
+ const {gestures}=await import('./camera.mjs')
+ for(const character of [0,1]){
+  const av=runner(null,'#309bca',character,true),p=start(config,humans).players[0]
+  for(const weapon of guns.keys()){
+   const points=[]
+   for(const pitch of [-.8,0,.9]){
+    Object.assign(p,{weapon,pitch,sinceShot:pitch===0?0:.33})
+    pose(av,p,1,.016,gestures(p));av.root.updateMatrixWorld(true)
+    const model=av.models.get(av.lastKey)
+    for(const j of [0,1]){
+     const arm=av.arms[j],palm=arm.support?.visible?arm.support:arm.palm
+     const point=model.worldToLocal(palm.getWorldPosition(palm.position.clone()))
+     if(points[j])assert(point.distanceTo(points[j])<.00001)
+     else points[j]=point
+    }
+   }
+  }
+  for(const item of [1,2]){
+   const name=item===1?'wrap':'sip',tool=prop(name)
+   for(let i=0;i<40;i++){
+    p.item=item;p.use=(1-i/40)*(item===1?1.5:.78)
+    pose(av,p,i/40,.025,gestures(p));useHands(tool,p)
+    assert(av.tools[name].visible)
+    assert(!av.models.get(av.lastKey).visible)
+    for(const obj of [av.root,tool]){
+     obj.updateMatrixWorld(true)
+     obj.traverseVisible(m=>assert(m.matrixWorld.elements.every(Number.isFinite)))
+    }
+    if(item===1&&i===24)assert(av.wrap.visible)
+   }
+   p.item=p.use=0
+   pose(av,p,1,.025,gestures(p))
+   assert(!av.tools[name].visible&&!av.wrap.visible&&av.models.get(av.lastKey).visible)
+  }
+ }
+ console.log('Grip contact through pitch and recoil, both item timelines and return to weapon passed')
+}
+{
+ const {Sound}=await import('./audio.mjs')
+ const sound=new Sound({touch:true}),log=[]
+ sound.ctx={};sound.voice=(...args)=>log.push(args)
+ const play=k=>{log.length=0;sound.play(k);return log.slice()}
+ const kill=play('kill'),head=play('precision')
+ assert(kill.length&&head.length);assert.notDeepEqual(kill,head)
+ for(const [k,d] of [['sip',.78],['wrap',1.5]]){
+  const voices=play(k);assert(voices.length>2)
+  assert(voices.every(v=>v[5]+v[3]<=d))
+ }
+ sound.opt.muted=true;assert.equal(play('precision').length,0)
+ console.log('Separate kill cues, timed item sounds and mute passed')
 }

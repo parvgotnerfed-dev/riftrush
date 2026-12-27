@@ -2,7 +2,7 @@ import {sprite} from './effects.mjs?v=8'
 // Lightweight CPU renderer for machines without WebGL 2.
 import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=8'
 import {shoulder,gestures} from './camera.mjs?v=8'
-import {rifle,armor,itemSprite} from './bake.mjs?v=8'
+import {rifle,armor,itemSprite} from './bake.mjs?v=9'
 import {gear as guns,knife} from './arena.mjs?v=8'
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
@@ -15,6 +15,7 @@ export class Lite{
  }
  shot(){this.kick=.11}
  draw(g,p,id,dt,opt){
+  this.motion=opt.motion
   const w=innerWidth,h=innerHeight,c=this.c,x=w*.5,y=h*.5,night=g.world.id===1,snow=g.world.id===2
   if(this.el.width!==w||this.el.height!==h){this.el.width=w;this.el.height=h}
   const fx=gestures(p)
@@ -157,8 +158,14 @@ export class Lite{
    c.globalAlpha=1
   }
   if(offset)return
+  if(p.use&&!fx.toss){
+   const progress=1-p.use/(p.item===1?1.5:.78)
+   const hands=itemSprite(p.item===1?'wrap':'sip',progress)
+   c.drawImage(hands,x-h*.60,y-h*.055,h*1.2,h*.56)
+   return
+  }
   if(!this.zoom||p.optic<2&&family[p.weapon]!==3){
-   let gun=rifle(p,this.zoom),kick=Math.max(this.kick,0)*7,rl=Math.max(fx.swap,sin(fx.toss*Math.PI),sin(Math.PI*p.use/(p.item===1?1.5:.78)),sin(Math.PI*p.reload/guns[p.weapon].reload))
+   let gun=rifle(p,this.zoom),kick=Math.max(this.kick,0)*7,rl=Math.max(fx.swap,sin(fx.toss*Math.PI),sin(Math.PI*p.reload/guns[p.weapon].reload))
    let bob=opt.motion&&!this.zoom?Math.min(1,hypot(p.vx,p.vz)*.2)*sin(this.t*13):0
    c.save();c.translate(x+bob*h*.012,y+h*(rl*.24-kick*.035+Math.abs(bob)*.01));c.scale(h*.001,h*.001);c.rotate(-rl*.46+(p.weapon===knife?kick*.8:0))
    if(this.kick>.048&&p.weapon!==knife){
@@ -177,11 +184,10 @@ export class Lite{
     }
    }
    c.restore()
-   if(p.use||p.windup){
-    const u=fx.toss?fx.toss/.42:rl,drink=p.item===2&&!fx.toss
-    const item=itemSprite(fx.toss?'toss':drink?'sip':'wrap')
-    c.save();c.translate(x-h*(.19-.09*u),y+h*(.47-u*(fx.toss?.6:drink?.41:.29)))
-    c.scale(h*.001,h*.001);c.rotate(drink?-.55*u:.15*u)
+   if(p.windup){
+    const u=fx.toss/.42,item=itemSprite('toss')
+    c.save();c.translate(x-h*(.19-.09*u),y+h*(.47-u*.6))
+    c.scale(h*.001,h*.001);c.rotate(.15*u)
     c.drawImage(item,-355,-175);c.restore()
    }
   }

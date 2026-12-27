@@ -212,11 +212,7 @@ select{color-scheme:dark}option{background:#1d2734}
 .ranking strong{font-size:21px}.ranking progress{width:100%;height:8px;accent-color:#ff7544;margin:12px 0}
 .ranking p{font-size:13px}
 #profile .tier{font-size:11px;background:#19202c;color:#ffb38c;padding:4px 7px;border-radius:7px}
-#touch .chooser{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px;border-radius:13px;background:#101b29f5;border:1px solid #ffffff35;z-index:3}
-#touch .chooser button{display:flex;width:100%;height:44px;gap:4px;font-size:14px;background:#ffffff12;border-radius:9px;border:none}
-#touch .chooser button.equipped{background:#bc441d}
 #touch button:disabled{pointer-events:none;opacity:.38}
-#touch .chooser svg{color:#ffae8c}
 .mobile.running #hud,.mobile.running #touch{transform:translateZ(0)}
 @media(max-width:620px){
  .finishes{grid-template-columns:repeat(3,1fr)}
@@ -256,12 +252,6 @@ select{color-scheme:dark}option{background:#1d2734}
 @media(orientation:landscape) and (max-height:550px){
  .matchline:not(:has(.difficulty)) .summary{grid-column:1/3}
 }
-#touch .chooser{pointer-events:auto}
-@media(max-height:340px) and (orientation:landscape){
- #touch .chooser{padding:2px;gap:2px}
- #touch .chooser button{height:40px}
-}
-
 /* Distinct Solo and Teams groups, with a single label for each pair. */
 .formats{display:grid;grid-template-columns:1fr 1fr;gap:28px;position:relative}
 .formats:before{content:"";position:absolute;left:50%;width:1px;top:3px;bottom:3px;background:#b3c6e048}
