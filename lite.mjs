@@ -1,13 +1,14 @@
-import {sprite} from './effects.mjs?v=5'
+import {sprite} from './effects.mjs?v=7'
 // Lightweight CPU renderer for machines without WebGL 2.
-import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=5'
-import {rifle,armor} from './bake.mjs?v=5'
-import {guns} from './arena.mjs?v=5'
+import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=7'
+import {rifle,armor} from './bake.mjs?v=7'
+import {gear as guns,knife} from './arena.mjs?v=7'
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
  setup(){this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
  event(e,players,id){
   const [k,a,b,c]=e,p=players.find(o=>o.id===a)
+  if(k==='slash'&&a===id)this.kick=.13
   if(k==='blast')this.blasts.push({x:a,y:b,z:c,t:1})
   if(k==='shot'&&p)this.traces.push({x:p.x,y:p.y+1.25,z:p.z,end:c[0],t:.11,own:a===id})
  }
@@ -117,7 +118,7 @@ export class Lite{
    let [X,Y]=pos,r=f/Math.max(.4,dist(p,q)),col=g.team?(q.team?'#389ffc':'#f45224'):colors[q.skin]
    let phase=sin(this.t*14+q.id)*Math.min(1,hypot(q.vx,q.vz)*.2)
    let pose=((Math.round((Math.atan2(q.x-p.x,p.z-q.z)-q.yaw)/1.570796))%4+4)%4
-   let spr=armor(col,pose),scale=r/92
+   let spr=armor(col,pose,q.weapon===knife),scale=r/92
    c.beginPath();c.ellipse(X,Y+r,.51*r,.13*r,0,0,Math.PI*2);c.fillStyle='#101a3655';c.fill()
    if(q.shield){c.strokeStyle='#8cffff';c.lineWidth=2;c.stroke()}
    c.drawImage(spr,X-85*scale,Y-96*scale-Math.abs(phase)*.05*r,170*scale,192*scale)
@@ -147,8 +148,8 @@ export class Lite{
   if(!this.zoom||p.optic<2&&family[p.weapon]!==3){
    let gun=rifle(p,this.zoom),kick=Math.max(this.kick,0)*7,rl=p.use?1:sin(Math.PI*p.reload/guns[p.weapon].reload)
    let bob=opt.motion&&!this.zoom?Math.min(1,hypot(p.vx,p.vz)*.2)*sin(this.t*13):0
-   c.save();c.translate(x+bob*h*.012,y+h*(rl*.24-kick*.035+Math.abs(bob)*.01));c.scale(h*.001,h*.001);c.rotate(-rl*.46)
-   if(this.kick>.048){
+   c.save();c.translate(x+bob*h*.012,y+h*(rl*.24-kick*.035+Math.abs(bob)*.01));c.scale(h*.001,h*.001);c.rotate(-rl*.46+(p.weapon===knife?kick*.8:0))
+   if(this.kick>.048&&p.weapon!==knife){
     let r=[84,66,110,125,55][family[p.weapon]]
     c.drawImage(sprite('flash'),gun.x-r,gun.y-r,r*2,r*2)
    }

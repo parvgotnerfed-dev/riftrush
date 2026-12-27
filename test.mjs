@@ -73,7 +73,7 @@ for(let map=0;map<4;map++){
  p.mag=7;p.reload=1
  swap(2);assert.equal(p.weapon,3);assert.equal(p.reload,0)
  p.mag=2;swap(3);assert.equal(p.weapon,4);p.mag=4
- for(let [w,m] of [[0,7],[3,2],[4,4]]){
+ for(let [w,m] of [[8,0],[0,7],[3,2],[4,4]]){
   swap();assert.equal(p.weapon,w);assert.equal(p.mag,m)
  }
  p.hp=0;p.dead=.01;step(g,empty)
@@ -106,4 +106,79 @@ for(let map=0;map<4;map++){
   checked++
  }
  console.log(checked,'touch layouts including display cutouts passed')
+}
+
+{
+ const {knife,gear,ladder,weapons}=await import('./arena.mjs')
+ assert.equal(guns.length,8)
+ assert.equal(new Set(ladder).size,8)
+ assert.deepEqual(weapons({kit:12,second:9}),{kit:0,second:2})
+ let g=start(config,humans),[p,q]=g.players;g.tick=0
+ Object.assign(p,{x:0,z:1,shield:0})
+ Object.assign(q,{x:0,z:-.5,shield:0})
+ const command=(act=0,fire=false)=>step(g,u=>u===p?{...empty(),act,slot:4,fire,aim:true}:empty())
+ command(key.swap)
+ for(let j=0;j<16;j++)command()
+ command(key.reload,true)
+ assert.equal(p.weapon,knife);assert.equal(p.reload,0);assert(!p.aim)
+ assert.equal(q.hp,100-gear[knife].dmg)
+ for(let j=0;j<30;j++)command(0,true)
+ assert.equal(p.k,1);assert.equal(q.hp,0)
+ assert(g.events.some(e=>e[0]==='kill'&&e[3]===knife))
+ let a={...p,weapon:0},b={...p}
+ for(let j=0;j<10;j++)for(let r of [a,b])move(g.world,r,{...empty(),x:1})
+ assert(b.x>a.x*1.18)
+ for(let [x,z,wall] of [[0,-2,false],[0,2,false],[0,-.6,true]]){
+  Object.assign(q,{x,z,hp:100,shield:0});p.cool=0
+  if(wall)g.world.blocks.push({l:-1,r:1,b:-.15,t:.15,h:4})
+  command(0,true);assert.equal(q.hp,100)
+ }
+ console.log('Knife movement, direction, damage, cover, range and cooldown passed')
+}
+{
+ for(let diff=0;diff<4;diff++){
+  let g=start({...config,diff,size:8},humans.slice(0,1)),[p,...bots]=g.players
+  g.tick=0;Object.assign(p,{x:0,z:0,shield:0})
+  for(let b of bots){
+   Object.assign(b,{x:0,z:1.2,yaw:0,shield:0,team:1,weapon:2,mag:7})
+   Object.assign(g.brains.get(b.id),{target:0,think:5,react:0,err:0})
+  }
+  step(g,empty)
+  assert(p.hp>=100-[38,58,80,92][diff]&&p.hp<100)
+  if(!diff){
+   for(let j=0;j<53;j++)step(g,empty)
+   assert(p.hp>=62)
+  }
+ }
+ console.log('Simultaneous point-blank bot shotgun limits passed')
+}
+{
+ const {award,initCareer,unlocked,countSkins,rankName}=await import('./career.mjs')
+ const p={skin:0,xp:0};initCareer(p)
+ assert.equal(countSkins(p),8);assert.equal(rankName(p),'Unranked')
+ const g=start(config,humans),q=g.players[0];g.winner=0
+ Object.assign(q,{k:8,d:1,heads:3,damage:810})
+ const tally=[3,0,0,0,0,0,0,0]
+ award(p,g,q,tally,true);assert.equal(p.rated,0)
+ assert(unlocked(p,0,1));assert(!unlocked(p,1,1))
+ for(let j=0;j<5;j++)assert(award(p,g,q,tally,false).change>0)
+ assert.notEqual(rankName(p),'Bronze')
+ g.winner=1;Object.assign(q,{k:0,d:8,heads:0,damage:10})
+ assert(award(p,g,q,tally,false).change<0)
+ award(p,g,q,guns.map(()=>50),true);assert.equal(countSkins(p),48)
+ let legacy={skin:3,xp:1050};initCareer(legacy)
+ assert(legacy.finishes.every(v=>v===3));assert.equal(countSkins(legacy),32)
+ console.log('Bot ranking, private room exclusion, migration and all 48 skins passed')
+}
+
+{
+ const {paints}=await import('./arena.mjs')
+ const {weapon}=await import('./view.mjs')
+ assert.equal(new Set(paints.flat()).size,48)
+ for(let w=0;w<=8;w++)for(let j=0;j<(w===8?1:6);j++){
+  const model=weapon(w,j)
+  assert(Number.isFinite(model.userData.end))
+  for(let part of model.children)assert(part.geometry.attributes.position.array.every(Number.isFinite))
+ }
+ console.log('All gun finishes and knife geometry passed')
 }

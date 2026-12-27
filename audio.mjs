@@ -1,5 +1,5 @@
 // Original procedural sounds. No samples or remote audio.
-import {family,cos,sin,hypot,clamp} from './arena.mjs?v=5'
+import {family,cos,sin,hypot,clamp} from './arena.mjs?v=7'
 export class Sound{
  constructor(opt){this.opt=opt;this.playing=false;this.beat=0}
  wake(){
@@ -62,13 +62,19 @@ export class Sound{
   }
   let s=(type,f,end,d,g,delay=0,echo=false)=>this.voice(type,f,end,d,g*m,delay,pan,echo)
   let n=(...a)=>s('noise',...a),t=(...a)=>s('sine',...a)
+  if(k==='slash'){s('band',750,4700,.13,.49);n(3200,180,.22,.31,.036);return}
+  if(this.opt.touch&&me){
+   if(k==='step'){if(distance<11)n(610,90,.119,.4);return}
+   if(k==='shot'&&distance>14){n(1800,98,.24,.87);return}
+  }
   if(k==='shot'){
    // Initial crack, barrel report, reflections and nearby action noise.
-   let kind=family[w],pitch=[1,1.08,1,.92,1,1.07,.85,1.18,1.23,1.15,.73,.96,.88][w]*(.96+Math.random()*.08)
+   let kind=family[w],pitch=[1,1.08,1,.92,1,1.07,.85,1.18][w]*(.96+Math.random()*.08)
    let body=[150,206,104,96,178][kind]*pitch,tail=[.36,.24,.57,.78,.29][kind]/pitch
    let brightness=pitch/(1+distance*.055),power=[.88,.67,1,1,.78][kind]
    m*=power
    this.voice('noise',Math.min(14500,11800*brightness),980,.046,.79*m,0,pan,false,.0006)
+   if(this.opt.touch&&me){n(body*7,85,tail,.95,.005);return}
    s('band',body*14,body*3,.108,.61,.003)
    n(body*7,85,tail,.97,.005)
    t(body,42,tail*.61,.41,.002)

@@ -1,5 +1,6 @@
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
-import {weapon,runner} from './view.mjs?v=5'
+import {finishOf} from './arena.mjs?v=7'
+import {weapon,runner} from './view.mjs?v=7'
 import {Group,Vector3,Color} from './engine.js'
 const lamp=new Vector3(-1,2,1).normalize()
 function raster(g,w,h,f,originX,originY){
@@ -42,8 +43,8 @@ function cached(k,fn){
  return cache.get(k)
 }
 export function rifle(p,aim){
- return cached(p.weapon+'-'+p.skin+'-'+aim,()=>{
-  let g=weapon(p.weapon,p.skin)
+ return cached(p.weapon+'-'+finishOf(p)+'-'+aim,()=>{
+  let g=weapon(p.weapon,finishOf(p))
   g.position.set(aim?0:.226,aim?-.155:-.227,aim?-.347:-.402)
   g.rotation.set(aim?0:.034,aim?0:.125,aim?0:-.026)
   let f=500/Math.tan(32*Math.PI/180)
@@ -52,9 +53,10 @@ export function rifle(p,aim){
   return {el,x:-muzzle.x*f/muzzle.z,y:muzzle.y*f/muzzle.z}
  })
 }
-export function armor(color,pose){
- return cached(color+pose,()=>{
+export function armor(color,pose,knife=false){
+ return cached(color+pose+knife,()=>{
   let av=runner(new Group(),color)
+  av.body.remove(knife?av.rifle:av.melee)
   av.root.position.set(0,-1,-10);av.root.rotation.y=pose*Math.PI/2
   av.legs[0].rotation.x=.29;av.legs[1].rotation.x=-.29
   return raster(av.root,170,192,920,85,96)

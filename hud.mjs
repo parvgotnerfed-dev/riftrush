@@ -1,4 +1,4 @@
-import {guns,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=5'
+import {gear as guns,knife,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=7'
 const white='#fff8ed',orange='#ff642b',cyan='#55e1ff',mint='#55ffc6',dark='#101b29d9'
 export function board(g,id){
  return '<table><tr><th>Runner</th><th>K</th><th>D</th><th>HS</th><th>Damage</th></tr>'+order(g).map(q=>'<tr class="'+(q.id===id?'you':'')+'"><td>'+(g.team?'<span style="color:'+(q.team?'#09acff':orange)+'">◆ </span>':'')+q.name+(q.bot?' · CPU':'')+'</td><td>'+q.k+'</td><td>'+q.d+'</td><td>'+q.heads+'</td><td>'+q.damage+'</td></tr>').join('')+'</table>'
@@ -16,7 +16,7 @@ export class Hud{
   }
  }
  draw(g,p,cam,view,dt,mobile,info){
-  const c=this.c,w=innerWidth,h=innerHeight,x=w/2,y=h/2,dpr=Math.min(mobile?1.35:2,devicePixelRatio)
+  const c=this.c,w=innerWidth,h=innerHeight,x=w/2,y=h/2,dpr=Math.min(mobile?1:2,devicePixelRatio)
   if(this.el.width!==Math.round(w*dpr)||this.el.height!==Math.round(h*dpr)){this.el.width=Math.round(w*dpr);this.el.height=Math.round(h*dpr)}
   c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h)
   this.time+=dt;this.flash-=dt;this.confirm-=dt;this.medal-=dt
@@ -79,8 +79,16 @@ export class Hud{
   }
   const size=mobile?.radar??(portrait?108:158)*s,l=mobile?.l??16*s,t=mobile?.y??16*s,scale=size/(g.world.radius*2)
   c.save();c.translate(l+size/2,t+size/2)
-  rect(-size/2,-size/2,size,size,'#0b1424bc')
-  for(let a of g.world.blocks)rect(a.l*scale,a.b*scale,a.w*scale,a.d*scale,a.h>1.5?'#afc1cf99':'#748aa78a')
+  if(this.radarWorld!==g.world||size!==this.radarSize){
+   this.radarWorld=g.world;this.radarSize=size
+   const map=this.radar=document.createElement('canvas')
+   map.width=map.height=Math.ceil(size*dpr)
+   const ctx=map.getContext('2d')
+   ctx.fillStyle='#0b1424bc';ctx.fillRect(0,0,map.width,map.height)
+   ctx.translate(map.width/2,map.height/2);ctx.scale(scale*dpr,scale*dpr)
+   for(let a of g.world.blocks){ctx.fillStyle=a.h>1.5?'#afc1cf99':'#748aa78a';ctx.fillRect(a.l,a.b,a.w,a.d)}
+  }
+  c.drawImage(this.radar,-size/2,-size/2,size,size)
   if(g.config.mode===2){
    let [u,v]=g.world.zones[g.zone];circle(u*scale,v*scale,Math.max(6,3.6*scale),'#ffe685',2)
   }
@@ -127,11 +135,11 @@ export class Hud{
   if(!mobile){
    rect(w-l-187*s,base-60*s,187*s,60*s,dark)
    text(gun.name.toUpperCase(),w-l-174*s,base-36*s,gun.name.length>7?20:23,white,'left',true)
-   text(p.reload?'RELOADING':g.config.mode===3?'ARSENAL':(p.slot+1)+' / 3    '+(p.weapon===5?'BURST':gun.type.toUpperCase()),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
-   text(p.mag,w-l-48*s,base-29*s,37,p.mag<gun.mag*.24?orange:white,'right',true)
-   text('/ '+gun.mag,w-l-11*s,base-26*s,14,white,'right')
-   if(g.config.mode!==3)[p.kit,p.second,4].forEach((id,j)=>{
-    let left=w-l-(187-j*63)*s
+   text(p.reload?'RELOADING':g.config.mode===3?'ARSENAL':(p.slot+1)+' / 4    '+(p.weapon===5?'BURST':gun.type.toUpperCase()),w-l-174*s,base-17*s,10,p.reload?orange:white,'left')
+   if(p.weapon!==knife)text(p.mag,w-l-48*s,base-29*s,37,p.mag<gun.mag*.24?orange:white,'right',true)
+   if(p.weapon!==knife)text('/ '+gun.mag,w-l-11*s,base-26*s,14,white,'right')
+   if(g.config.mode!==3)[p.kit,p.second,4,knife].forEach((id,j)=>{
+    let left=w-l-(251-j*63)*s
     rect(left,base-85*s,61*s,22*s,p.slot===j?'#bf421a':dark)
     text((j+1)+' '+guns[id].name,left+30*s,base-74*s,10)
    })

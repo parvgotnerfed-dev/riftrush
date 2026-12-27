@@ -1,5 +1,5 @@
-import {clamp,guns} from './arena.mjs?v=5'
-import {icon} from './ui.mjs?v=6'
+import {clamp,gear as guns,knife} from './arena.mjs?v=7'
+import {icon} from './ui.mjs?v=7'
 
 // Shared screen geometry for the canvas HUD and the touch targets (CSS pixels).
 export function layout(w,h,{left=0,right=0,top=0,bottom=0}={}){
@@ -44,13 +44,33 @@ export function mountTouch(root,pause,arsenal){
  place(pad,m.pad);place(pause,m.pause);place(actions,m.actions);place(fire,m.fire);place(jump,m.jump)
  if(arsenal){m.weapons[0]+=m.unit+m.gap;m.weapons[2]-=m.unit+m.gap}
  place(weapons,m.weapons)
+ const chooser=document.createElement('div')
+ chooser.className='chooser';chooser.hidden=true;root.append(chooser)
+ const swap=root.querySelector('.swap'),reload=root.querySelector('.reload'),aim=root.querySelector('.aim'),trigger=root.querySelector('.fire')
+ const width=Math.min(m.weapons[2],innerWidth-24)
+ Object.assign(chooser.style,{width:width+'px',left:m.weapons[0]+'px',top:m.weapons[1]+'px'})
+ m.close=()=>{if(!chooser.hidden){chooser.hidden=true;weapons.style.visibility='';swap?.setAttribute('aria-expanded','false')}}
+ m.toggle=p=>{
+  if(!chooser.hidden)return m.close()
+  chooser.innerHTML=[p.kit,p.second,4,knife].map((w,j)=>'<button class="'+(p.slot===j?'equipped':'')+'" data-t="equip'+(j+1)+'">'+(w===knife?icon('knife'):'')+guns[w].name+'</button>').join('')
+  weapons.style.visibility='hidden';chooser.hidden=false;swap.setAttribute('aria-expanded','true')
+ }
+ let last=-1
  const labels=['med','drink','dash','grenade'].map(k=>[k,root.querySelector('.'+k+' small')])
  const name=root.querySelector('.ammo b'),count=root.querySelector('.ammo span')
  const set=(el,value)=>{if(el&&el.textContent!==value)el.textContent=value}
  m.refresh=p=>{
   const gun=guns[p.weapon]
-  set(name,gun.name)
-  set(count,p.reload?'RELOAD':p.mag+' / '+gun.mag)
+  if(!p.hp)m.close()
+  if(last!==p.weapon){
+   last=p.weapon
+   const blade=last===knife
+   reload.disabled=aim.disabled=blade
+   trigger.innerHTML=icon(blade?'knife':'fire')
+   trigger.setAttribute('aria-label',blade?'Slash':'Fire')
+   set(name,gun.name)
+  }
+  set(count,last===knife?'MELEE':p.reload?'RELOAD':p.mag+' / '+gun.mag)
   count.classList.toggle('low',!!p.reload||p.mag<gun.mag*.24)
   for(let [k,el] of labels)set(el,k==='med'||k==='drink'?String(p[k]):p[k]?Math.ceil(p[k])+'s':'')
  }

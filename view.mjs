@@ -1,7 +1,7 @@
-import {sprite} from './effects.mjs?v=5'
+import {sprite} from './effects.mjs?v=7'
 import * as T from './engine.js'
 const {mergeGeometries}=T
-import {family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=5'
+import {paints,receiver,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=7'
 const TAU=Math.PI*2,V=(...a)=>new T.Vector3(...a)
 const palettes=[
  {sky:'#4596d9',haze:'#ffe9c7',fog:'#f4d4b8',floor:'#c6b7a1',line:'#f8eee2',body:'#eadcca',dark:'#425365',trim:'#ff5724',alt:'#248ca2',rock:'#b46b4b',shadow:'#474969'},
@@ -23,7 +23,7 @@ function plane(parent,map,w,h,x,y,z,yaw=0,alpha=false){
  m.rotation.y=yaw;return m
 }
 // Batch each rigid part into one draw call, with face colours baked into the mesh.
-function builder(parent,cell=0){
+function builder(parent,cell=0,night=false){
  // Keep nearby static geometry together so Three can discard whole off-camera
  // sections. A single rigid model (e.g. a weapon) still uses one batch per material.
  const buckets=new Map()
@@ -31,7 +31,19 @@ function builder(parent,cell=0){
   if(geo.index)geo=geo.toNonIndexed()
   geo.rotateX(rx);geo.rotateZ(rz);geo.rotateY(ry);geo.translate(x,y,z)
   let shade=new T.Color(c),a=new Float32Array(geo.attributes.position.count*3)
-  for(let i=0;i<a.length;i+=3)shade.toArray(a,i)
+  // Mobile scenery is rigid. Bake sunlight into vertex colors once, including
+  // the emissive details in the same draw call as the surrounding surfaces.
+  if(cell){
+   const n=geo.attributes.normal
+   for(let i=0,j=0;j<n.count;j++,i+=3){
+    const y=n.getY(j),sun=Math.max(0,(-.58*n.getX(j)+y-.37*n.getZ(j))*.824)
+    const k=glow?1:.53+.102*y+.72*sun
+    a[i]=shade.r*k*(night&&!glow?.81:1)
+    a[i+1]=shade.g*k*.97
+    a[i+2]=shade.b*k*(night&&!glow?1.14:.92)
+   }
+   geo.deleteAttribute('normal');glow=true
+  }else for(let i=0;i<a.length;i+=3)shade.toArray(a,i)
   geo.setAttribute('color',new T.BufferAttribute(a,3));geo.deleteAttribute('uv')
   let key=0
   if(cell){
@@ -91,7 +103,7 @@ function deck(world,pal,mobile){
  })
 }
 function scenery(scene,world,mobile){
- let m=world.id,R=world.radius,p=palettes[m%3],night=m===1,ice=m===2,rnd=rng(789+m),{box,tube,put,finish}=builder(scene,mobile?R*.75:0)
+ let m=world.id,R=world.radius,p=palettes[m%3],night=m===1,ice=m===2,rnd=rng(789+m),{box,tube,put,finish}=builder(scene,mobile?R*.9:0,night)
  scene.fog=new T.FogExp2(p.fog,m===3?.009:night?.023:.018)
  scene.background=new T.Color(p.haze)
  let sky=tex(16,512,(c,w,h)=>{
@@ -101,11 +113,11 @@ function scenery(scene,world,mobile){
  let sun=mesh(scene,new T.CircleGeometry(night?10:7,48),flat(night?'#ffeaff':'#fff7cf',{fog:false}),-66,38,-65)
  sun.lookAt(0,0,0)
  const floor=plane(scene,deck(world,p,mobile),R*2,R*2,0,0,0);floor.rotation.x=-Math.PI/2
- for(let i=0;i<92;i+=mobile?2:1){
+ for(let i=0;i<92;i+=mobile?3:1){
   let a=TAU*i/92,d=R*1.55+5+rnd()*24,x=sin(a)*d,z=cos(a)*d,h=6+rnd()*24,r=4+rnd()*9
   if(night){
    box(p.rock,x,h/2,z,r,h,r)
-   for(let j=0;j<8;j+=mobile?2:1)box(j%3?p.alt:p.trim,x,h*rnd(),z-Math.sign(z)*(r/2+.02),r*.84,.12,.12,0,0,0,true)
+   for(let j=0;j<8;j+=mobile?3:1)box(j%3?p.alt:p.trim,x,h*rnd(),z-Math.sign(z)*(r/2+.02),r*.84,.12,.12,0,0,0,true)
    box(p.dark,x,h,z,.17,7,.17)
   }else{
    let geo=new T.CylinderGeometry(ice?.05:r*.47,r,h,6,mobile?1:3),pts=geo.attributes.position
@@ -114,11 +126,12 @@ function scenery(scene,world,mobile){
    if(ice)tube('#f1ffff',x+h*.079,h*.8-2,z,.05,h*.4,6,0,a,0,r*.35)
   }
  }
- if(!night)for(let j=0;j<42;j+=mobile?2:1){
+ if(!night)for(let j=0;j<42;j+=mobile?3:1){
   let a=rnd()*TAU;box('#fffbeb',sin(a)*72,12+rnd()*24,cos(a)*72,6+rnd()*28,.26+rnd()*.7,2,0,a,0,true)
  }
  let signs=new Map()
  function sign(label,col,x,y,z,ang,w,h){
+  if(mobile&&label.length>3&&!label.includes("/"))return
   let key=label+col
   if(!signs.has(key))signs.set(key,tex(mobile?256:512,mobile?128:256,(c,w,h)=>{
    c.fillStyle=col;c.fillRect(0,0,w,h);c.fillStyle='#ffffff';c.textAlign='center';c.font='bold '+h*.6+'px Display, sans-serif'
@@ -133,17 +146,17 @@ function scenery(scene,world,mobile){
    let x=u*R+v*j,z=v*R-u*j
    box(p.dark,x,2.38,z,.32,4.8,.43,0,a)
    box(p.body,x+u*2,3,z+v*2,4,5+rnd()*4,2,0,a)
-   if(j%3===0)box(night?col:light,x-u*.27,3.82,z-v*.27,2.7,.095,.1,0,a,0,true)
+   if(!mobile&&j%3===0)box(night?col:light,x-u*.27,3.82,z-v*.27,2.7,.095,.1,0,a,0,true)
   }
   let x=u*(R-.2),z=v*(R-.2)
   box(p.dark,x,1.9,z,6.8,3.8,.25,0,a)
-  for(let j=0;j<11;j++)box(steel,x-u*.15,.19+j*.28,z-v*.15,5.7,.24,.09,0,a)
+  if(!mobile)for(let j=0;j<11;j++)box(steel,x-u*.15,.19+j*.28,z-v*.15,5.7,.24,.09,0,a)
   sign(['A  /  01','B  /  02','C  /  03','D  /  04'][i],col,x-u*.24,3.93,z-v*.24,a+Math.PI,4.5,1.62)
   let xx=(R+5)*u+13*v,zz=v*(R+5)-u*13
   tube(p.dark,xx,6,zz,1.45,14,8);tube(col,xx,10.4,zz,2.9,2,8);tube(p.dark,xx,11.6,zz,3.2,.3,8)
   tube(black,xx,15,zz,.09,11);tube('#ff4422',xx,20.5,zz,.14,.44,8,0,0,0,.14,true)
   for(let k=0;k<4;k++)box(p.body,xx+v*k*.65,13.4,zz-u*k*.65,.08,6-k*.8,.08)
-  const steps=mobile?6:18
+  const steps=mobile?0:18
   for(let j of [-1,1])for(let k=0;k<steps;k++){
    let at=t=>V((R+4)*u+v*(13+(j*20-13)*t),14-6*t-2.2*sin(t*Math.PI),v*(R+4)-u*(13+(j*20-13)*t))
    let b=at(k/steps),e=at((k+1)/steps),dir=e.clone().sub(b),c=b.add(e).multiplyScalar(.5)
@@ -157,7 +170,7 @@ function scenery(scene,world,mobile){
   box(p.dark,x,.17,z,w+.05,.34,d+.05)
   box(steel,x,h-.1,z,w+.08,.22,d+.08)
   if(k==='edge'){box(col,x,1,z,w+.02,.55,d+.02);continue}
-  for(let j of [-1,1])for(let l of [-1,1]){
+  if(!mobile)for(let j of [-1,1])for(let l of [-1,1]){
    box(steel,x+j*(w/2-.085),h/2,z+l*(d/2-.085),.235,h+.035,.235)
    box(silver,x+j*(w/2-.085),h-.26,z+l*(d/2-.085),.245,.14,.245)
   }
@@ -167,7 +180,17 @@ function scenery(scene,world,mobile){
    function detail(color,dx,y,ww,hh,deep=.04,glow=false,rz=0){
     box(color,sx+u*deep*.38+v*dx,y,sz+v*deep*.38-u*dx,ww,hh,deep,0,ang,rz,glow)
    }
-   if(k==='cargo'){
+   if(mobile){
+    if(k==='cargo'){
+     detail(ivory,0,h-.48,len-.3,.15,.15)
+     for(let j=-len/2+.6;j<len/2-.3;j+=1.5)detail(p.dark,j,h*.45,.075,h-.9,.1)
+    }else if(k==='case'){
+     detail(col,0,h*.63,len-.42,.15,.09)
+    }else{
+     detail(col,0,h*.66,len-.25,h*.33)
+     detail(night?col:light,0,h-.37,len-.78,.088,.08,true)
+    }
+   }else if(k==='cargo'){
     for(let j=-len/2+.45;j<len/2-.35;j+=mobile?.9:.45)detail(col,j,h*.5,.14,h-.47,.102)
     detail(ivory,0,h-.48,len-.3,.15,.15)
     if(len>4&&(!mobile||i<2))sign('R // '+(idx+10),p.dark,sx+u*.12,h*.53,sz+v*.12,ang,2.55,1.16)
@@ -203,10 +226,29 @@ function scenery(scene,world,mobile){
 }
 
 // The weapon and hands live in a separate depth pass so walls cannot clip through them.
+function blade(){
+ const g=group(),{box,tube,put,finish}=builder(g)
+ box(steel,.115,-.14,.077,.153,.164,.39,-.41,.45)
+ box(black,.018,-.075,-.055,.14,.144,.18,-.25)
+ box('#ff6938',.1,-.126,.07,.17,.177,.044,-.41,.45)
+ for(let j=0;j<4;j++)box(steel,-.035,-.12+j*.032,-.099,.068,.028,.109)
+ tube(black,0,-.056,-.077,.032,.259,10,-.33)
+ box(silver,0,.063,-.116,.143,.019,.066,-.33)
+ // Faceted spear point with a bright edge and dark fuller.
+ const geo=new T.CylinderGeometry(.001,.046,.323,4)
+ geo.scale(1,1,.28)
+ put(geo,'#c5d9e9',0,.213,-.168,-.33)
+ box('#354255',0,.141,-.132,.008,.146,.008,-.33)
+ for(let j=0;j<4;j++)box('#7b8996',.04-.003*j,.07+j*.017,-.119-j*.006,.012,.008,.016,-.33)
+ box('#ff713d',0,.065,-.095,.082,.022,.028,-.33)
+ g.userData.end=-.24
+ return finish()
+}
 export function weapon(w,skin,arms=true){
+ if(w===knife)return blade()
  const id=w;w=family[w]
- const g=group(),{box,tube,finish}=builder(g),trim=colors[skin],sniper=w===3,pistol=w===4,shotgun=w===2,smg=w===1
- let len=[.61,.46,.56,.78,.32][w],body=skin===5?steel:ivory
+ const g=group(),{box,tube,finish}=builder(g),trim=paints[id][skin],sniper=w===3,pistol=w===4,shotgun=w===2,smg=w===1
+ let len=[.61,.46,.56,.78,.32,.69,.72,.66][id],body=receiver[skin]
  let barrel=(c,z,r,l,y=0,x=0)=>tube(c,x,y,z,r,l,12,Math.PI/2)
  box(black,0,0,-len/2,.137,.15,len)
  box(body,0,.021,-len*.45,.15,.115,len*.88)
@@ -216,10 +258,12 @@ export function weapon(w,skin,arms=true){
  box(black,0,-.128,-.121,.085,.18,.081,-.25)
  box(steel,0,.084,-len/2,.089,.028,len*.9)
  for(let i=0;i<len*22;i++)box(black,0,.101,-.046-i*.04,.095,.014,.017)
- if(!pistol){
+ if(!pistol&&!shotgun&&id!==6){
   box(steel,0,-.158,-.257,.09,.235,.105,.19)
   box(black,0,-.243,-.275,.098,.074,.112,.19)
   box(trim,0,-.207,-.27,.093,.034,.11,.19)
+ }
+ if(!pistol){
   box(black,0,-.055,.092,.113,.14,.191)
   box(steel,0,-.047,.181,.121,.135,.069)
  }
@@ -243,7 +287,7 @@ export function weapon(w,skin,arms=true){
   barrel('#233848',-.047,.095,.04,.195);barrel('#3f879e',-.023,.075,.014,.195)
   box(black,0,.108,-.226,.075,.075,.211);tube(black,0,.295,-.21,.044,.04,10)
  }else{
-  let h=.202
+  let h=pistol?.122:.202
   for(let s of [-1,1])box(black,.061*s,(h+.09)*.5,-.134,.018,h-.073,.069)
   box(black,0,h+.005,-.134,.132,.018,.069)
   for(let s of [-1,1])box('#ff622e',s*.061,h-.04,-.098,.009,.018,.005,0,0,0,true)
@@ -252,10 +296,23 @@ export function weapon(w,skin,arms=true){
   box(black,0,.018,.02,.119,.079,.014)
   for(let j=0;j<5;j++)box(j===0?trim:light,(j-2)*.017,.023,.029,.009,.029,.005,0,0,0,true)
  }
- if(id===6){tube(steel,0,-.163,-.256,.148,.189,14,0,0,Math.PI/2);tube(trim,0,-.163,-.256,.123,.196,14,0,0,Math.PI/2)}
- if(id===12){for(let s of [-1,1])barrel(black,-end+.148,.046,.36,.017,s*.057)}
- if(id===11||id===5)for(let j=0;j<6;j++)box(id===11?light:trim,0,.031,-.4-j*.03,.174,.086,.016,0,0,0,true)
- if(id===8||id===9)box(trim,0,.066,-.228,.165,.04,.203)
+ if(id===6){
+  box(steel,0,-.17,-.26,.211,.19,.18)
+  box(trim,0,-.17,-.26,.213,.038,.185)
+  for(let j=0;j<6;j++)barrel('#b59351',-.218,.014,.13,.062,-.084-j*.022)
+ }
+ if(id===5){
+  box(black,0,.184,-.23,.064,.028,.26)
+  box(steel,0,.14,-.35,.065,.085,.025)
+ }
+ if(pistol)box(body,0,.06,-.155,.142,.07,.305)
+ // Six finishes per receiver. Vary the pattern along the rail by model.
+ for(let j=0;j<3+skin;j++){
+  const z=-.114-(j+.25)*(len-.16)/(3+skin)
+  const paint=skin===5?(j%2?trim:'#1b2230'):j%3===1?body:trim
+  box(paint,0,.086,z,.146,.009,.013+id*.001,0,skin===3?.24:0)
+  for(let side of [-1,1])box(paint,side*.08,.023,z,.009,.086,.012,skin*.15-.56)
+ }
  if(id===7)barrel(black,-end,.072,.35)
  for(let sign of [-1,1]){
   box(steel,sign*.062,.068,-.044,.019,.029,.09,0,0,sign*.7)
@@ -301,10 +358,15 @@ export function runner(scene,color){
   box(steel,s*.233,.656,.03,.065,.215,.173)
   box(black,s*.184,.003,-.201,.103,.223,.118)
  }
- box(black,.124,.24,-.458,.137,.174,.703)
- box(steel,.124,.287,-.56,.14,.138,.472)
- tube(black,.124,.287,-.899,.059,.23,8,Math.PI/2)
- box(color,.124,.295,-.632,.151,.092,.16)
+ let held=builder(group(body)),bladeHand=builder(group(body))
+ bladeHand.box(silver,.29,.33,-.56,.045,.07,.41,-.51)
+ bladeHand.box(black,.29,.22,-.385,.068,.082,.185)
+ const melee=bladeHand.finish()
+ held.box(black,.124,.24,-.458,.137,.174,.703)
+ held.box(steel,.124,.287,-.56,.14,.138,.472)
+ held.tube(black,.124,.287,-.899,.059,.23,8,Math.PI/2)
+ held.box(color,.124,.295,-.632,.151,.092,.16)
+ const rifle=held.finish()
  finish()
  let legs=[-1,1].map(s=>{
   let g=group(root,.169*s,.888,0),b=builder(g)
@@ -318,7 +380,7 @@ export function runner(scene,color){
  ring.rotation.x=-Math.PI/2
  let shadow=mesh(root,new T.CircleGeometry(.57,12),flat('#191931',{transparent:true,opacity:.36,depthWrite:false}),0,.016,0)
  shadow.rotation.x=-Math.PI/2
- return {root,body,legs,ring,shadow}
+ return {root,body,legs,ring,shadow,rifle,melee}
 }
 function dispose(root){
  let seen=new Set()
@@ -343,14 +405,14 @@ export class View{
   this.mobile=!!opt.touch
   if(this.scene)dispose(this.scene)
   this.scene=new T.Scene();this.avatars=new Map();this.fx=[];this.t=0;this.recoil=0;this.zoom=0;this.shake=0;this.walk=0;this.lean=0
-  this.flashTime=this.throwTime=this.swapTime=0
+  this.slashTime=0;this.flashTime=this.throwTime=this.swapTime=0
   this.flame=new T.PointLight('#ff8431',0,10)
-  this.scene.add(this.flame)
+  if(!this.mobile)this.scene.add(this.flame)
   this.sprites={}
   for(let kind of ['flash','fire','smoke']){
    let map=new T.CanvasTexture(sprite(kind));map.colorSpace=T.SRGBColorSpace
    let geo=new T.PlaneGeometry()
-   this.sprites[kind]=Array.from({length:kind==='flash'?10:18},()=>{
+   this.sprites[kind]=Array.from({length:this.mobile?6:kind==='flash'?10:18},()=>{
     let o=mesh(this.scene,geo,flat('white',{map,transparent:true,depthWrite:false}))
     o.visible=false;return o
    })
@@ -358,8 +420,12 @@ export class View{
   const world=g.world
   scenery(this.scene,world,this.mobile)
   this.kits=world.pads.map(([x,z])=>{
-   let base=mesh(this.scene,new T.CylinderGeometry(.82,.86,.12,12),flat('#214053'),x,.06,z)
-   mesh(base,new T.CylinderGeometry(.74,.74,.05,12),flat('#36f7c9'),0,.082,0)
+   let base=group(this.scene,x,.06,z)
+   let pad=builder(group(base))
+   pad.tube('#214053',0,0,0,.84,.12,10)
+   pad.tube('#36f7c9',0,.082,0,.74,.05,10)
+   pad.finish()
+
    let kit=group(base,0,.69,0),b=builder(kit)
    b.box('#efffff',0,0,0,.76,.61,.36);b.box('#19ac94',0,0,0,.49,.14,.39);b.box('#19ac94',0,0,0,.14,.48,.39)
    b.finish();return base
@@ -372,13 +438,13 @@ export class View{
    mesh(o,new T.CylinderGeometry(.158,.158,.052,12),flat('#ff5514'))
    return o
   })
-  let arr=new Float32Array((this.mobile?170:650)*3)
+  let arr=new Float32Array((this.mobile?72:650)*3)
   for(let j=0;j<arr.length;j++)arr[j]=(Math.random()-.5)*(j%3===1?19:52)
   let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(arr,3))
   this.dust=new T.Points(geo,new T.PointsMaterial({size:world.id===2?.068:.041,color:world.id===2?'white':'#ffe588',transparent:true,opacity:.8}))
-  this.scene.add(this.dust)
+  if(!this.mobile||world.id===2)this.scene.add(this.dust)
   const cube=new T.BoxGeometry()
-  this.pool=Array.from({length:this.mobile?48:145},()=>{let o=mesh(this.scene,cube,flat('white',{transparent:true,depthWrite:false}));o.visible=false;return o})
+  this.pool=Array.from({length:this.mobile?19:145},()=>{let o=mesh(this.scene,cube,flat('white',{transparent:true,depthWrite:false}));o.visible=false;return o})
   this.index=0
  }
  particle(c,x,y,z,s,life,vx,vy,vz,end){
@@ -401,12 +467,14 @@ export class View{
   this.flash.rotation.z=Math.random()*TAU;this.recoil=[.62,.46,1.45,1.8,.95][family[w]]}
  event(e,players,id){
   let [k,a,b,c]=e,p=players.find(o=>o.id===a),q=players.find(o=>o.id===b)
+  if(k==='slash'&&a===id)this.slashTime=.34
   if(k==='shot'&&p){
    let right=sin(p.yaw),forward=-cos(p.yaw)
    if(a!==id)this.puff('flash',p.x+right*.92-forward*.22,p.y+1.32+sin(p.pitch)*.92,p.z+forward*.92+right*.22,.76,.07)
-   for(let end of c){
+   for(let j=0;j<(this.mobile?Math.min(2,c.length):c.length);j++){
+    const end=c[j]
     this.particle(a===id?'#fff3a2':'#ff8545',p.x+right*.82-forward*.22,p.y+1.32+sin(p.pitch)*.82,p.z+forward*.82+right*.22,.011,.055,0,0,0,end)
-    this.burst(...end,'#ffac53',3,3)
+    if(!this.mobile||a===id&&j===0)this.burst(...end,'#ffac53',3,3)
    }
   }
   if(k==='kill'&&q)this.burst(q.x,q.y+1,q.z,'#ff4f28',32,9)
@@ -428,7 +496,7 @@ export class View{
  }
  draw(g,p,id,dt,opt,look){
   const w=innerWidth,h=innerHeight
-  const ratio=Math.min(devicePixelRatio,opt.touch?1.25:1.65,Math.sqrt((opt.touch?840000:2350000)/(w*h)))*this.scale
+  const ratio=Math.min(devicePixelRatio,opt.touch?1:1.65,Math.sqrt((opt.touch?410000:2350000)/(w*h)))*this.scale
   let cam=this.camera,t=this.t+=dt
   if(this.w!==w||this.h!==h||this.ratio!==ratio){
    this.w=w;this.h=h;this.ratio=ratio;this.r.setSize(Math.round(w*ratio),Math.round(h*ratio),false)
@@ -458,8 +526,13 @@ export class View{
   for(let av of this.avatars.values())av.root.visible=false
   for(let q of g.players){
    if(q.id===p.id||!q.hp)continue
+   if(this.mobile){
+    const dx=q.x-p.x,dz=q.z-p.z
+    if(dx*sin(a)-dz*cos(a)<-1.6&&Math.abs(pitch)<.55)continue
+   }
    if(!this.avatars.has(q.id))this.avatars.set(q.id,runner(this.scene,g.team?(q.team?'#00aeff':'#ff581d'):colors[q.skin]))
    let av=this.avatars.get(q.id),step=sin(t*13+q.id)*Math.min(1,hypot(q.vx,q.vz)/6)
+   av.melee.visible=q.weapon===knife;av.rifle.visible=!av.melee.visible
    av.root.visible=true;av.root.position.set(q.x,q.y,q.z);av.root.rotation.y=-q.yaw
    av.legs[0].rotation.x=step*.62;av.legs[1].rotation.x=-step*.62;av.body.position.y=1.02+Math.abs(step)*.047
    av.body.rotation.x=q.pitch*.68;av.ring.visible=q.shield>0;av.shadow.position.y=.018-q.y
@@ -476,14 +549,21 @@ export class View{
   this.r.clear();this.r.render(this.scene,cam)
   let flash=this.flashTime/.055;this.flashTime=Math.max(0,this.flashTime-dt)
   if(scope&&this.zoom>.87)return
-  let key=p.weapon*10+p.skin
-  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,p.skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
+  const skin=finishOf(p)
+  let key=p.weapon*10+skin
+  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
   for(let [j,m] of this.weaponCache)m.visible=j===key
-  let gun=this.weaponCache.get(key),f=this.zoom,rl=p.use?1:sin(Math.PI*p.reload/guns[p.weapon].reload),rec=this.recoil
+  let gun=this.weaponCache.get(key),f=this.zoom,rl=p.use?1:p.weapon===knife?0:sin(Math.PI*p.reload/guns[p.weapon].reload),rec=this.recoil
   rl=Math.max(rl,sin(Math.PI*this.throwTime/.37),this.swapTime/.225)
   gun.position.set((.226+bob*.012)*(1-f)-rl*.085,-.227+f*.072+Math.abs(bob)*.012-rl*.125+rec*.022,-.402+rec*.068+f*.055)
   gun.rotation.set(.034+rec*.084+rl*.4-.034*f,.125*(1-f)+rl*.55,-.026*(1-f)-rl*.94+this.lean)
-  this.flash.visible=flash>0
+  if(p.weapon===knife){
+   let swing=sin(Math.PI*this.slashTime/.34)
+   gun.position.x-=swing*.36;gun.position.z-=swing*.2
+   gun.rotation.y+=swing*.9;gun.rotation.z+=swing*1.22-.32
+  }
+  this.slashTime=Math.max(0,this.slashTime-dt)
+  this.flash.visible=flash>0&&p.weapon!==knife
   this.glow.intensity=flash*1.45
   if(this.flash.visible){
    this.flash.position.copy(gun.localToWorld(V(0,0,gun.userData.end-.018)))

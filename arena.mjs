@@ -9,28 +9,27 @@ export const colors=['#ff4c18','#22dcef','#b4f03a','#bc71ff','#ffb521','#485066'
 export const guns=[
  // magazine, cadence, reload, body damage, still spread, pellets, multiplier, effective range
  ['M4A1','Assault rifle',30,.104,1.55,23,.009,1,1.8,31],
- ['MP5','Submachine gun',36,.067,1.32,16,.018,1,1.6,16],
- ['M870','Pump shotgun',7,.74,1.95,17,.112,10,1.35,9],
+ ['MP5','Submachine gun',30,.075,1.32,16,.018,1,1.6,16],
+ ['M870','Pump shotgun',7,.74,1.95,15,.106,9,1.35,9],
  ['AWM','Bolt-action sniper',5,1.02,2.15,85,.015,1,2.1,65],
  ['USP .45','Heavy pistol',12,.245,1.1,36,.013,1,1.9,25],
- ['M16A4','Burst rifle',27,.082,1.65,27,.008,1,1.7,36],
- ['M249','Light machine gun',75,.115,3.3,25,.017,1,1.6,37],
- ['MK 14','Marksman rifle',14,.335,1.84,48,.006,1,2,52],
- ['Micro Uzi','Micro SMG',28,.052,1.26,13,.023,1,1.5,13],
- ['AA-12','Auto shotgun',12,.306,2.47,12,.132,7,1.3,8],
- ['M82A1','Heavy sniper',3,1.53,2.81,105,.032,1,1.8,86],
- ['HK416','Carbine',24,.139,1.45,29,.005,1,1.66,35],
- ['S686','Double barrel',2,.215,1.29,19,.135,12,1.25,7]
+ ['M16A4','Burst rifle',30,.075,1.65,27,.008,1,1.7,36],
+ ['M249','Light machine gun',100,.085,3.3,25,.017,1,1.6,37],
+ ['MK 14','Marksman rifle',20,.335,1.84,48,.006,1,2,52],
 ].map(([name,type,mag,rate,reload,dmg,spread,pellets,multi,range])=>({name,type,mag,rate,reload,dmg,spread,pellets,multi,range}))
-export const targets=[[8,15,25],[15,30,50],[30,60,100],[6,13,26]]
-export const primaries=[0,1,2,3,5,6,7,8,9,10,11,12]
+export const targets=[[8,15,25],[15,30,50],[30,60,100],[5,8,16]]
+export const primaries=[0,1,2,3,5,6,7]
 export function weapons({kit,second}){
  if(!primaries.includes(kit))kit=0
  if(!primaries.includes(second)||second===kit)second=kit===2?0:2
  return {kit,second}
 }
-export const ladder=[0,1,7,2,5,6,3,8,11,9,10,12,4]
-export const family=[0,1,2,3,4,0,0,3,1,2,3,0,2]
+export const ladder=[0,1,7,2,5,6,3,4]
+export const family=[0,1,2,3,4,0,0,3]
+export const knife=guns.length
+export const gear=[...guns,{name:'Knife',type:'Melee',mag:0,reload:1,spread:0,rate:.46,dmg:58,range:2.05}]
+export const finishOf=p=>p.finishes?.[p.weapon]??p.skin
+
 export const sights=['Reflex','2×','4×','6×']
 export function rng(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
 export function arena(id){
@@ -114,9 +113,9 @@ export function ray(world,p,players,yaw,pitch){
 export const key={dash:1,jump:2,reload:4,swap:8,grenade:16,med:32,drink:64}
 export const empty=()=>({x:0,z:0,yaw:0,pitch:0,fire:false,aim:false,act:0,seq:0})
 export function move(world,p,i){
- p.yaw=i.yaw;p.pitch=i.pitch;p.aim=i.aim
+ p.yaw=i.yaw;p.pitch=i.pitch;p.aim=i.aim&&p.weapon!==knife
  let x=i.x*cos(i.yaw)+i.z*sin(i.yaw),z=i.x*sin(i.yaw)-i.z*cos(i.yaw)
- const len=Math.max(1,hypot(x,z)),speed=(i.aim?3.55:world.id===3?7.6:6.45)*(p.boost>0?1.33:1)*(p.use>0?.55:1)/len
+ const len=Math.max(1,hypot(x,z)),speed=(p.aim?3.55:world.id===3?7.6:6.45)*(p.weapon===knife?1.19:1)*(p.boost>0?1.33:1)*(p.use>0?.55:1)/len
  p.dash=Math.max(0,p.dash-dt);p.burst=Math.max(0,p.burst-dt)
  if(i.act&1&&!p.dash){
   p.dash=3.2;p.burst=.145
@@ -147,3 +146,16 @@ export const angle=n=>Math.atan2(sin(n),cos(n))
 export const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z)
 export function order(game){return [...game.players].sort((a,b)=>b.k-a.k||a.d-b.d||b.damage-a.damage)}
 
+
+// Each row belongs to one model. Finish families share unlock thresholds.
+export const paints=[
+ ['#ff4c18','#22dcef','#b4f03a','#bc71ff','#ffb521','#8794a1'],
+ ['#fd6852','#5ff9d8','#77f667','#ff6dba','#ffd878','#9cb1b8'],
+ ['#d98648','#76bfff','#dada40','#d369ff','#f28f25','#92928d'],
+ ['#e32b31','#43cbff','#89e7a5','#9c72fc','#ffd556','#afbbd3'],
+ ['#ff6848','#99f3ff','#bbfb44','#d29eff','#ffc435','#849db1'],
+ ['#ed5034','#379be7','#6bc855','#a677f2','#f5a946','#8392b3'],
+ ['#f07720','#3ce8ca','#b2c961','#d965ec','#e19d38','#838c93'],
+ ['#ef473e','#acfaff','#96ff99','#bb75eb','#fbc77f','#879eb8']
+]
+export const receiver=['#42484f','#cee3ef','#27332c','#4b336d','#40332c','#212632']

@@ -183,3 +183,81 @@ select{color-scheme:dark}option{background:#1d2734}
  .panel .actions{margin-top:15px}
  .panel .gun{padding:6px 2px}
 }
+
+/* Match selection */
+.updating .panel{animation:none}
+.segment{display:flex;gap:3px;background:#0b142370;border:1px solid #ffffff14;border-radius:14px;padding:4px}
+.pick,.summary{font-weight:700;border-radius:10px;min-height:41px;font-size:14px}
+.pick{flex:1;min-width:0;color:#bbc7d9;padding:7px 2px}
+.pick small{display:block;font-size:10px;letter-spacing:1.5px;margin-bottom:4px}
+.pick.chosen{background:#374557;box-shadow:0 2px 6px #0003;color:#fff}
+.pick.chosen small,.tier{color:#ff9567}
+.modes .chosen{background:linear-gradient(135deg,#a44023,#7e321f);box-shadow:inset 0 0 0 1px #ff8659}
+.modes .chosen small{color:#ffd2b9}
+.modes .pick{font-size:16px;padding:11px 1px}
+.brief{font-size:14px}
+.matchline{display:flex;align-items:end;gap:15px;margin-top:12px}
+.difficulty{flex:1}.matchline label{margin-top:5px}
+.summary{min-height:51px;padding:8px 18px;background:#ffffff0c;border:1px solid #ffffff26;color:#e4ebf5}
+.summary svg{color:#ff9567}
+@media(hover:hover){.pick:not(.chosen):hover,.summary:hover{background:#ffffff1d}}
+.finishes{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.finishes button{font-size:13px;padding:6px;overflow:hidden}
+.finishes .choice small{letter-spacing:.25px;font-size:9px}
+.paint{width:100%;height:24px;border-radius:5px;background:repeating-linear-gradient(var(--tilt),#0c1826 0 6px,var(--paint) 7px 16px,#ffffffb8 16px 17px,var(--paint) 17px 25px)}
+.finishes .locked{opacity:.72}
+.sidearm{grid-template-columns:1fr}
+.ranking{margin:16px 0;border-radius:15px;background:linear-gradient(118deg,#41506c70,#182133);padding:15px 18px;border:1px solid #ffffff18}
+.ranking div{display:flex;align-items:center;gap:10px}.ranking svg,.ranking b{color:#ff986e}.ranking b{margin-left:auto}
+.ranking strong{font-size:21px}.ranking progress{width:100%;height:8px;accent-color:#ff7544;margin:12px 0}
+.ranking p{font-size:13px}
+#profile .tier{font-size:11px;background:#19202c;color:#ffb38c;padding:4px 7px;border-radius:7px}
+#touch .chooser{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px;border-radius:13px;background:#101b29f5;border:1px solid #ffffff35;z-index:3}
+#touch .chooser button{display:flex;width:100%;height:44px;gap:4px;font-size:14px;background:#ffffff12;border-radius:9px;border:none}
+#touch .chooser button.equipped{background:#bc441d}
+#touch button:disabled{pointer-events:none;opacity:.38}
+#touch .chooser svg{color:#ffae8c}
+.mobile.running #hud,.mobile.running #touch{transform:translateZ(0)}
+@media(max-width:620px){
+ .finishes{grid-template-columns:repeat(3,1fr)}
+ .matchline{display:grid;gap:10px;margin-top:7px}
+ .modes .segment{display:grid;grid-template-columns:1fr 1fr}
+ .modes .pick{font-size:14px;padding:7px 0}
+ .pick{font-size:12px}.summary{min-height:42px}
+ .setup .brief{min-height:39px}
+ .setup .map{height:58px}
+ .setup label{margin-top:9px}
+ .tier{display:none}
+}
+@media(orientation:landscape) and (max-height:550px){
+ .panel:has(.setup){padding:10px 16px}
+ .setup{display:grid;grid-template-columns:1.15fr 1fr;gap:6px 16px}
+ .modes{grid-row:1 / 3}
+ .modes .segment,.setup .maps{display:grid;grid-template-columns:1fr 1fr}
+ .modes .pick{font-size:14px;padding:7px 0}
+ .setup .map{height:47px}.setup .map span{bottom:3px;left:4px;font-size:16px}
+ .setup .maps{gap:5px}
+ .setup label{display:none}
+ .matchline{margin:0;gap:4px;display:contents}
+ .difficulty{grid-column:1;grid-row:3}
+ .summary{grid-column:2;grid-row:3;min-height:38px;padding:3px;font-size:13px}
+ .setup .brief{line-height:1.25;font-size:12px;min-height:0;margin-top:5px}
+ .setup .pick{min-height:33px}
+ .difficulty .pick{font-size:12px}
+ .setup+.actions{margin-top:7px}
+ .panel:has(.setup) .top{margin-bottom:6px}
+ .setup .arenas{grid-row:1 / 3}
+ .segment{padding:3px}
+}
+.paint{background:repeating-linear-gradient(var(--tilt),var(--base) 0 8px,var(--paint) 8px 15px,#ffffffb8 15px 16px,var(--paint) 16px 20px)}
+.bladeInfo{display:flex;align-items:center;justify-content:center;background:#10192870;color:#cad5e7}
+.bladeInfo svg{color:#ff9167}
+.matchline:not(:has(.difficulty)) .summary{width:100%}
+@media(orientation:landscape) and (max-height:550px){
+ .matchline:not(:has(.difficulty)) .summary{grid-column:1/3}
+}
+#touch .chooser{pointer-events:auto}
+@media(max-height:340px) and (orientation:landscape){
+ #touch .chooser{padding:2px;gap:2px}
+ #touch .chooser button{height:40px}
+}

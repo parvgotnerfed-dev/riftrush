@@ -1,17 +1,17 @@
-import {dt,weapons,move,angle,clamp} from './arena.mjs?v=5'
-import {snapshot,start} from './match.mjs?v=6'
+import {dt,weapons,move,angle,clamp} from './arena.mjs?v=7'
+import {snapshot,start} from './match.mjs?v=7'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Runner'
 const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0
 const safe=(n,m)=>Number.isFinite(n)?clamp(n,-m,m):0
-function profile(p,id){return {id,name:clean(p.name),...weapons(p),optic:integer(p.optic,3),skin:integer(p.skin,5)}}
-const prefix='riftrush-v2-'
+function profile(p,id){return {id,name:clean(p.name),...weapons(p),optic:integer(p.optic,3),skin:integer(p.skin,5),finishes:Array.from({length:8},(_,j)=>integer(p.finishes?.[j]??p.skin,5))}}
+const prefix='riftrush-v3-'
 function send(conn,msg){
  if(conn?.open)try{conn.send(msg)}catch{}
 }
 function input(i,rtt){
  return {seq:integer(i.seq,100000),x:safe(i.x,1),z:safe(i.z,1),yaw:angle(safe(i.yaw,10000)),pitch:safe(i.pitch,1.42),
-  fire:!!i.fire,aim:!!i.aim,act:integer(i.act,127),slot:integer(i.slot,3),rewind:Math.round((Math.min(rtt,230)*.5+78)/16.67)}
+  fire:!!i.fire,aim:!!i.aim,act:integer(i.act,127),slot:integer(i.slot,4),rewind:Math.round((Math.min(rtt,230)*.5+78)/16.67)}
 }
 export class Room{
  constructor(code,person,config,hooks){
