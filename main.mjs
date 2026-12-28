@@ -1,26 +1,27 @@
-import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=8'
-import {mountTouch} from './mobile.mjs?v=9'
-import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=8'
-import {cadence} from './camera.mjs?v=10'
-import {start,step} from './match.mjs?v=8'
-import {Room,clean} from './rooms.mjs?v=8'
-import {Sound} from './audio.mjs?v=10'
-import {Hud,board} from './hud.mjs?v=11'
-import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=9'
+import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=12'
+import {mountTouch} from './mobile.mjs?v=12'
+import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=12'
+import {cadence,sideways} from './camera.mjs?v=12'
+import {start,step} from './match.mjs?v=12'
+import {Room,clean} from './rooms.mjs?v=12'
+import {Sound} from './audio.mjs?v=12'
+import {Hud,board} from './hud.mjs?v=12'
+import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=12'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
-const person={name:'Runner',character:0,kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored('profile')}
+const person={name:'Runner',kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored('profile')}
 person.name=clean(person.name)
-person.character=person.character===1?1:0
+delete person.character
 Object.assign(person,weapons(person))
 initCareer(person)
 let editSlot="kit",tally=[]
-const opt={third:false,touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
+const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
+delete opt.third
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=11').catch(()=>null)
+let viewModule=import('./view.mjs?v=12').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -34,7 +35,7 @@ $('pause').innerHTML=icon('pause')
 function show(k,html,keep=false){
  let y=keep?sheet.scrollTop:0
  sheet.classList.toggle('updating',keep);screenName=k;sheet.hidden=!k;sheet.innerHTML=html||'';sheet.scrollTop=y
- if(k==='loadout')import('./bake.mjs?v=11').then(m=>m.previews(sheet,person)).catch(()=>{})
+ if(k==='loadout')import('./bake.mjs?v=12').then(m=>m.previews(sheet,person)).catch(()=>{})
 }
 function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
@@ -165,20 +166,13 @@ function click(action){
  case 'resume':resume();break
  case 'confirm':show(k,panel('Leave match?','<p>'+(room?.host?'This will end the match for everyone.':'Progress for this match will be lost.')+'</p>'+actions(btn('pause','Cancel'),btn('leave','Leave match','primary'))));break
  case 'leave':quit();break
- case 'loadout':returnTo=screenName;editSlot='kit';show(k,loadout(person,editSlot,opt));break
- case 'character':
-  person.character=n;save();show('loadout',loadout(person,editSlot,opt),true);break
- case 'view':
-  opt.third=!opt.third;save()
-  if(screenName==='loadout')show('loadout',loadout(person,editSlot,opt),true)
-  else toast(opt.third?'Shoulder view':'First person')
-  break
- case 'slot':editSlot=val;show('loadout',loadout(person,editSlot,opt),true);break
+ case 'loadout':returnTo=screenName;editSlot='kit';show(k,loadout(person,editSlot));break
+ case 'slot':editSlot=val;show('loadout',loadout(person,editSlot),true);break
  case 'kit':case 'skin':case 'optic':
   if(k==='skin'){
    const w=editSlot==='pistol'?4:person[editSlot]
    if(!unlocked(person,w,n))return toast('Earn '+(thresholds[n]-person.mastery[w])+' more mastery with the '+guns[w].name+'.')
-   person.finishes[w]=n;show('loadout',loadout(person,editSlot,opt),true);save();break
+   person.finishes[w]=n;show('loadout',loadout(person,editSlot),true);save();break
   }
   if(k==='kit'){
    if(editSlot==='pistol')return
@@ -186,7 +180,7 @@ function click(action){
    if(person[other]===n)person[other]=person[editSlot]
    k=editSlot
   }
-  person[k]=n;show('loadout',loadout(person,editSlot,opt),true);save();break
+  person[k]=n;show('loadout',loadout(person,editSlot),true);save();break
  case 'career':
   show(k,panel('Career',rankCard(person)+'<p>Only finished bot matches affect rank. Wins, eliminations, damage and objective time earn RP. Deaths and losses cost RP. Harder bots reward more.</p><br><p>'+person.name+' &nbsp; / &nbsp; Level '+lv(person.xp)+' · '+person.xp%500+' / 500 XP</p>'+stats([['Matches',person.matches],['Wins',person.wins],['K / D',(person.kills/Math.max(person.deaths,1)).toFixed(2)],['Eliminations',person.kills],['Headshots',person.hs],['Best streak',person.best]])+'<p>Saved on this device. Each finished match grants XP. Earn more for wins, eliminations and headshots.</p>'+actions(btn('loadout','Loadout','primary','kit'))));break
  case 'volume':opt.muted=!opt.muted;audio.volume();title();save();click("settings");break
@@ -229,7 +223,6 @@ window.addEventListener('keydown',e=>{
  if((e.ctrlKey&&/^(Key[WASDQERFVXZ]|Digit[1-4])$/.test(e.code))||e.code.startsWith('Control')||e.code==='Tab'||e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
  if(e.repeat)return
  keys.add(e.code);audio.wake()
- if(e.code==='KeyV')return click('view')
  if(e.code.startsWith('Shift'))setAim(true)
  let act={ControlLeft:1,ControlRight:1,Space:2,KeyR:4,KeyQ:16,KeyE:32,KeyF:64,KeyX:8}[e.code]
  if(/^Digit[1234]$/.test(e.code)){act=8;controls.slot=+e.code[5]}
@@ -331,6 +324,10 @@ function localShot(w){
  audio.play('shot',null,null,w);view.shot(w);buzz(family[w]===3?27:9)
  controls.pitch=Math.min(1.42,controls.pitch+([.004,.003,.025,.038,.009][family[w]])*(controls.aim?.46:1))
 }
+function localDash(p){
+ audio.play('dash',null,null,sideways(p))
+ buzz([15,62,9])
+}
 function events(list){
  let p=own()
  if(!p)return
@@ -351,7 +348,8 @@ function events(list){
   }else if(k==='kill'){
    if(a===me){audio.play(d?'precision':k,null,null,e[5]);if(guns[c])tally[c]+=d?2:1}
    if(b===me){audio.play('dead');setAim(false);buzz([36,35,55])}
-  }else if(a===me)audio.play(k)
+  }else if(k==='dash'&&a===me){if(!room||room.host)localDash(p)}
+  else if(a===me)audio.play(k)
   else if(q&&['jump','dash','reload','toss','sip'].includes(k))audio.play(k,q.x,q.z,0,p)
  }
 }
@@ -369,7 +367,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=11');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=12');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1
@@ -410,7 +408,8 @@ function loop(now){
   if(guest){
    let p=own()
    if(g.tick>=0){
-    let i=input();room.predict(p,i)
+    let i=input(),before=p.dash;room.predict(p,i)
+    if(p.dash>before)localDash(p)
     if(p.hp&&i.fire&&!p.reload&&!p.use&&!(i.act&8)&&p.cool<=.018&&p.mag&&now-lastShot>=guns[p.weapon].rate*1000){localShot(p.weapon);lastShot=now}
    }else if(p){p.yaw=controls.yaw;p.pitch=controls.pitch}
   }else{

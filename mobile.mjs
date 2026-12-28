@@ -1,5 +1,5 @@
-import {clamp,gear as guns,knife} from './arena.mjs?v=8'
-import {icon} from './ui.mjs?v=9'
+import {clamp,gear as guns,knife} from './arena.mjs?v=12'
+import {icon} from './ui.mjs?v=12'
 
 // Shared screen geometry for the canvas HUD and the touch targets (CSS pixels).
 export function layout(w,h,{left=0,right=0,top=0,bottom=0}={}){

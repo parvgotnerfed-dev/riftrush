@@ -1,5 +1,5 @@
-import {rankName,ranks,rankIndex,unlocked,thresholds,countSkins} from './career.mjs?v=8'
-import {maps,modes,levels,sights,skins,primaries,guns,family,paints,receiver,targets,rules,arena} from './arena.mjs?v=8'
+import {rankName,ranks,rankIndex,unlocked,thresholds,countSkins} from './career.mjs?v=12'
+import {maps,modes,levels,sights,skins,primaries,guns,family,paints,receiver,targets,rules,arena} from './arena.mjs?v=12'
 const paths={
  knife:'M3 21l6-6m-3-3 6 6m-4-4L20 2q1 8-9 15',
  play:'M6 3v18l15-9z',next:'m9 5 7 7-7 7',edit:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
@@ -42,7 +42,7 @@ export function setup(c,host){
  const previews=maps.map((v,j)=>'<button class="choice map '+(c.map===j?'selected':'')+'" aria-pressed="'+(c.map===j)+'" data-do="map:'+j+'">'+arenaCards[j]+'<span>'+v+'</span></button>').join('')
  const diff=host&&!c.size?'':'<div class="difficulty"><label>Bot difficulty</label>'+picker('diff',levels.map((v,j)=>[j,v]),c.diff)+'</div>'
  const summary=(host?'Bot fill · ':'')+sizeText(c,c.size)+' &nbsp; / &nbsp; '+targetText(c,targets[c.mode][c.length])
- const form='<div class="setup"><div class="modes">'+match+'<p class="brief">'+rules[c.mode]+'</p></div><div class="arenas"><label>Arena</label><div class="row maps">'+previews+'</div></div><div class="matchline">'+diff+btn('rules',summary,'summary','settings')+'</div></div>'
+ const form='<div class="setup"><div class="modes">'+match+'<p class="brief">'+rules[c.mode]+'</p></div><div class="arenas"><label>Arena · 140 × 140 m</label><div class="row maps">'+previews+'</div></div><div class="matchline">'+diff+btn('rules',summary,'summary','settings')+'</div></div>'
  return panel(host?'Create room':'Play vs bots',form+actions(btn('loadout','Loadout','alt','kit'),btn(host?'create':'start',host?'Create room':'Start match','primary','play')),true)
 }
 export function matchRules(c,host){
@@ -56,9 +56,7 @@ export function rankCard(p,change){
  return '<section class="ranking"><div>'+icon('rank')+'<strong>'+rankName(p)+'</strong><b>'+p.rating+' RP'+(change==null?'':' &nbsp; ('+(change>0?'+':'')+change+')')+'</b></div>'+
  '<progress max="100" value="'+(next?p.rating%100:100)+'"></progress><p>'+(!p.rated?'Finish a bot match to get ranked.':next?(100-p.rating%100)+' RP to '+next:'Highest rank reached')+' · '+p.rated+' rated matches · Peak '+p.peak+' RP</p></section>'
 }
-export function loadout(person,slot,opt={}){
- const operators='<div class="operators">'+['Ava','Roman'].map((name,i)=>btn('character:'+i,'<canvas data-portrait="'+i+'" width="112" height="112"></canvas>'+name,'choice '+(person.character===i?'selected':''),'','aria-pressed="'+(person.character===i)+'"')).join('')+
- btn('view',opt.third?'Shoulder view':'First person','choice','aim','aria-label="Change camera"')+'</div>'
+export function loadout(person,slot){
  const sidearm=slot==='pistol',w=sidearm?4:person[slot],gun=guns[w],selected=person.finishes[w]
  const slots='<div class="row slots">'+['kit','second','pistol'].map((k,j)=>btn('slot:'+k,'<small>'+(j===2?'3 · Pistol':'Weapon '+(j+1))+'</small>'+guns[j===2?4:person[k]].name,'choice '+(slot===k?'selected':''))).join('')+'</div>'
  const grid='<div class="weapons '+(sidearm?'sidearm':'')+'">'+(sidearm?[4]:primaries).map(id=>'<button data-do="kit:'+id+'" class="choice gun '+(id===w?'selected':'')+'">'+'<canvas data-model="'+id+'" width="300" height="96"></canvas>'+guns[id].name+'<small>'+guns[id].type+'</small></button>').join('')+(sidearm?'':'<div class="choice gun bladeInfo">'+icon('knife')+'Knife<small>Slot 4 · +19% speed</small></div>')+'</div>'
@@ -67,15 +65,15 @@ export function loadout(person,slot,opt={}){
   const lock=!unlocked(person,w,j)
   return btn('skin:'+j,'<i class="paint" style="--base:'+receiver[j]+';--paint:'+c+';--tilt:'+(40+15*j+w)+'deg"></i>'+skins[j]+'<small>'+(lock?thresholds[j]+' mastery':j===selected?'Equipped':'Available')+'</small>','choice '+(lock?'locked ':'')+(j===selected?'selected':''),'','aria-pressed="'+(j===selected)+'"')
  }).join('')+'</div><p class="brief">Earn 1 mastery per elimination with this gun, plus 1 for a headshot. Finish the match to keep it.</p>'
- return panel('Loadout',operators+slots+grid+stats+row('Optic','optic',sights,person.optic,'',v=>v==='Reflex'&&family[w]===3?'Stock 4×':v)+finishes+actions(btn('back','Done','primary')),true)
+ return panel('Loadout',slots+grid+stats+row('Optic','optic',sights,person.optic,'',v=>v==='Reflex'&&family[w]===3?'Stock 4×':v)+finishes+actions(btn('back','Done','primary')),true)
 }
 export function options(o,mobile){
  let slider=(k,title,min,max)=>'<div class="option"><div>'+title+' &nbsp; <b>'+o[k]+'</b></div><input aria-label="'+title+'" data-opt="'+k+'" type="range" min="'+min+'" max="'+max+'" value="'+o[k]+'"></div>'
  let toggle=(k,title)=>'<div class="option">'+title+btn('toggle:'+k,o[k]?'On':'Off','choice '+(o[k]?'selected':''))+'</div>'
  let tools=actions(btn('help','Controls','alt','help'),btn('full','Fullscreen','alt','full'),btn('volume',o.muted?'Unmute':'Mute','alt',o.muted?'mute':'volume'))
- return panel('Settings',tools+toggle('third','Shoulder view')+slider('volume','Master volume',0,100)+toggle('music','Soundtrack')+slider('sens','Look sensitivity',15,200)+slider('fov','Field of view',60,100)+toggle('motion','Camera motion')+toggle('auto','Adaptive resolution')+toggle('fps','Performance counter')+toggle('touch','Touch controls')+(mobile?toggle('assist','Touch aim assist')+toggle('vibrate','Haptics'):'')+actions(btn('back','Done','primary')))
+ return panel('Settings',tools+slider('volume','Master volume',0,100)+toggle('music','Soundtrack')+slider('sens','Look sensitivity',15,200)+slider('fov','Field of view',60,100)+toggle('motion','Camera motion')+toggle('auto','Adaptive resolution')+toggle('fps','Performance counter')+toggle('touch','Touch controls')+(mobile?toggle('assist','Touch aim assist')+toggle('vibrate','Haptics'):'')+actions(btn('back','Done','primary')))
 }
 export function help(mobile){
- let list=mobile?[['Move / look','Left stick / drag right'],['Shoot','Hold fire and drag to aim'],['Scope','Tap crosshair'],['Medkit / drink','Cross / can'],['Weapon bar','Tap to cycle guns and knife'],['Speed / jump','Double chevron / up arrow']]:[['Move / jump','WASD / Space'],['Shoot','Left mouse'],['Scope','Hold right mouse or Shift'],['Speed / throw frag','Ctrl / Q'],['Camera','V'],['Reload / swap','R / 1–4 or wheel'],['Medkit / boost drink','E / F'],['Scoreboard / menu','Tab / Esc']]
- return panel('Field manual',list.map(([a,b])=>'<div class="option">'+a+'<b>'+b+'</b></div>').join('')+'<p style="margin-top:16px">Choose Ava or Roman in Loadout. Shoulder view is available in Settings. A medkit restores 65 HP. A boost lasts nine seconds and gives speed and healing. Firing cancels either action. Green pickups restore 48 HP and return after ten seconds.</p><p style="margin-top:10px">Enemies appear on radar when close or firing. Cyan rings mean spawn protection. Jump onto low crates to change your angle. Slot 4 equips the knife. Run faster and hold fire to slash within 2 m. Arsenal switches guns on each elimination and disables the knife and frags.</p>'+actions(btn('back','Got it','primary')))
+ let list=mobile?[['Move / look','Left stick / drag right'],['Shoot','Hold fire and drag to aim'],['Scope','Tap crosshair'],['Medkit / drink','Cross / can'],['Weapon bar','Tap to cycle guns and knife'],['Speed / jump','Double chevron / up arrow']]:[['Move / jump','WASD / Space'],['Shoot','Left mouse'],['Scope','Hold right mouse or Shift'],['Speed / throw frag','Ctrl / Q'],['Reload / swap','R / 1–4 or wheel'],['Medkit / boost drink','E / F'],['Scoreboard / menu','Tab / Esc']]
+ return panel('Field manual',list.map(([a,b])=>'<div class="option">'+a+'<b>'+b+'</b></div>').join('')+'<p style="margin-top:16px">Dash in your movement direction or straight ahead when standing still. Speed recharges in 3.2 seconds. A medkit restores 65 HP. A boost lasts nine seconds and gives speed and healing. Firing cancels either action. Green pickups restore 48 HP and return after ten seconds.</p><p style="margin-top:10px">Enemies appear on radar when close or firing. Cyan rings mean spawn protection. Jump onto low crates to change your angle. Slot 4 equips the knife. Run faster and hold fire to slash within 2 m. Arsenal switches guns on each elimination and disables the knife and frags.</p>'+actions(btn('back','Got it','primary')))
 }

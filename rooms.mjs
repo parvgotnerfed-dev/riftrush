@@ -1,11 +1,11 @@
-import {dt,weapons,move,angle,clamp} from './arena.mjs?v=8'
-import {snapshot,start} from './match.mjs?v=8'
+import {dt,weapons,move,angle,clamp} from './arena.mjs?v=12'
+import {snapshot,start} from './match.mjs?v=12'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Runner'
 const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0
 const safe=(n,m)=>Number.isFinite(n)?clamp(n,-m,m):0
-function profile(p,id){return {id,character:integer(p.character,1),name:clean(p.name),...weapons(p),optic:integer(p.optic,3),skin:integer(p.skin,5),finishes:Array.from({length:8},(_,j)=>integer(p.finishes?.[j]??p.skin,5))}}
-const prefix='riftrush-v4-'
+function profile(p,id){return {id,name:clean(p.name),...weapons(p),optic:integer(p.optic,3),skin:integer(p.skin,5),finishes:Array.from({length:8},(_,j)=>integer(p.finishes?.[j]??p.skin,5))}}
+const prefix='riftrush-v5-'
 function send(conn,msg){
  if(conn?.open)try{conn.send(msg)}catch{}
 }
@@ -90,14 +90,22 @@ export class Room{
   let l=this.links.get(p.id)
   if(!l)return null
   // Recover a lost simulation tick without teleporting through walls.
-  if(l.queue.length>4&&p.hp){let i=l.queue.shift();move(this.game.world,p,i);let next=l.queue[0];if(!(next.act&8))next.slot=i.slot;next.act|=i.act&124}
+  if(l.queue.length>4&&p.hp){
+   const i=l.queue.shift(),before=p.dash
+   move(this.game.world,p,i)
+   if(p.dash>before)this.game.events.push(['dash',p.id])
+   const next=l.queue[0]
+   if(!(next.act&8))next.slot=i.slot
+   next.act|=i.act&124
+  }
   return l.queue.shift()
  }
  sync(g,events){
   if(g.tick%60===0)for(let l of this.links.values()){l.ping=performance.now();send(l.c,{t:'ping',time:l.ping})}
   if(g.tick%3!==0&&!g.over)return false
   let state=snapshot(g)
-  state.players=g.players.map(q=>Object.fromEntries(Object.entries(q).map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000:v])))
+  // Keep exact contact coordinates. Rounding into a wall can eject a guest sideways.
+  state.players=g.players.map(q=>Object.fromEntries(Object.entries(q).map(([k,v])=>[k,typeof v==='number'&&k!=='x'&&k!=='z'?Math.round(v*1000)/1000:v])))
   for(let {c} of this.links.values()){
    if(c.dataChannel?.bufferedAmount>32000&&!g.over){
     if(events.length)send(c,{t:'fx',round:this.round,events})

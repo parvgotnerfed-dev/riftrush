@@ -1,4 +1,5 @@
-import {gear as guns,knife,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=8'
+import {dashMotion,sideways} from './camera.mjs?v=12'
+import {dashCooldown,gear as guns,knife,sight,dist,sin,cos,order,clamp,modes,family,hypot,angle} from './arena.mjs?v=12'
 const white='#fff8ed',orange='#ff642b',cyan='#55e1ff',mint='#55ffc6',dark='#101b29d9'
 export function board(g,id){
  return '<table><tr><th>Runner</th><th>K</th><th>D</th><th>HS</th><th>Damage</th></tr>'+order(g).map(q=>'<tr class="'+(q.id===id?'you':'')+'"><td>'+(g.team?'<span style="color:'+(q.team?'#09acff':orange)+'">◆ </span>':'')+q.name+(q.bot?' · CPU':'')+'</td><td>'+q.k+'</td><td>'+q.d+'</td><td>'+q.heads+'</td><td>'+q.damage+'</td></tr>').join('')+'</table>'
@@ -67,7 +68,26 @@ function elimination(c,hud,x,y,s,motion){
  }
  c.restore()
 }
-// The centre of the screen stays free for the shoulder view and hit cues.
+// Peripheral streaks follow lateral motion without covering the reticle.
+function slipstream(c,w,h,p,strength){
+ const lateral=sideways(p),t=(dashCooldown-p.dash)*5
+ c.save()
+ for(const side of [-1,1]){
+  const alpha=strength*(.46+side*lateral*.26)
+  c.fillStyle='rgba(191,238,255,'+alpha+')'
+  c.beginPath()
+  for(let j=0;j<18;j++){
+   const y=h*((j*.618+side*.08+1)%1-.5)
+   const k=(j*.383+t)%1,len=.04+.12*((j*7)%13)/13
+   const x=w*(.38+k*.18),dy=y*(x/w)*2
+   c.moveTo(w*.5+side*x,h*.5+dy)
+   c.lineTo(w*.5+side*(x+w*len),h*.5+dy+y*len*2)
+   c.lineTo(w*.5+side*(x+w*len),h*.5+dy+y*len*2+h*.003)
+  }
+  c.fill()
+ }
+ c.restore()
+}
 function desktop(c,p,gun,arsenal,w,h,s){
  const glass='#08121fe3',line='#dbeaff40',dim='#c3ced9'
  function box(x,y,width,height,r,color){
@@ -129,7 +149,7 @@ function desktop(c,p,gun,arsenal,w,h,s){
  c.restore()
  const spacing=Math.min(68,h/s*.134)
  icon('kit',right-24,mid-spacing,mint,'E',p.med)
- icon('speed',right-24,mid,cyan,'CTRL',null,p.dash,3.2)
+ icon('speed',right-24,mid,cyan,'CTRL',null,p.dash,dashCooldown)
  icon('drink',right-24,mid+spacing,'#ffca66','F',p.drink)
  c.translate(right,bottom)
  box(-228,-66,228,66,13,glass);stroke(line)
@@ -174,6 +194,8 @@ export class Hud{
   const circle=(a,b,r,col,l=1,fill=false)=>{
    c.beginPath();c.arc(a,b,r,0,2*Math.PI);c.lineWidth=l;c.strokeStyle=col;c.fillStyle=col;fill?c.fill():c.stroke()
   }
+  const rush=dashMotion(p,view.motion)
+  if(rush)slipstream(c,w,h,p,rush)
   let scope=cam.aim&&!cam.use&&!cam.reload&&(cam.optic>=2||family[cam.weapon]===3)&&view.zoom>.8
   if(scope){
    let r=Math.min(h*.454,w*.472)
@@ -193,8 +215,7 @@ export class Hud{
    if(dist(cam,q)<31||ally)text(q.name,u,v-12*s,13,ally?mint:white)
   }
   if(p.hp&&g.tick>=0){
-   const [aimX,aimY]=view.reticle||[x,y]
-   c.save();c.translate(aimX-x,aimY-y)
+   c.save()
    if(!cam.aim&&!p.use){
     let gap=(6+p.heat*6+guns[p.weapon].spread*46+(p.ground?0:7))*s
     for(let j=0;j<4;j++){
@@ -246,7 +267,7 @@ export class Hud{
   if(g.config.mode===2){
    let [u,v]=g.world.zones[g.zone];circle(u*scale,v*scale,Math.max(6,3.6*scale),'#ffe685',2)
   }
-  g.world.pads.forEach(([a,b],i)=>{if(!g.kits[i]){rect(a*scale-3,b*scale-1,6,2,mint);rect(a*scale-1,b*scale-3,2,6,mint)}})
+  g.world.pads.forEach(([a,b],i)=>{if(!g.kits[i]){rect(a*scale-2,b*scale-.7,4,1.4,mint);rect(a*scale-.7,b*scale-2,1.4,4,mint)}})
   for(let q of g.players){
    if(q.id===cam.id||!q.hp)continue
    if(q.team===p.team||g.tick-q.fired<65||dist(cam,q)<9)circle(q.x*scale,q.z*scale,3,q.team===p.team?cyan:'#ff562f',1,true)

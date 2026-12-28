@@ -1,12 +1,12 @@
-import {sprite} from './effects.mjs?v=8'
+import {sprite} from './effects.mjs?v=12'
 // Lightweight CPU renderer for machines without WebGL 2.
-import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=8'
-import {shoulder,gestures,cadence} from './camera.mjs?v=10'
-import {rifle,torso,strideFrame,itemSprite} from './bake.mjs?v=11'
-import {gear as guns,knife} from './arena.mjs?v=8'
+import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=12'
+import {dashMotion,sideways,gestures,cadence} from './camera.mjs?v=12'
+import {rifle,torso,strideFrame,itemSprite} from './bake.mjs?v=12'
+import {gear as guns,knife} from './arena.mjs?v=12'
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
- setup(){this.cycles=new Map();this.boom=2.9;this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
+ setup(){this.cycles=new Map();this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
  event(e,players,id){
   const [k,a,b,c]=e,p=players.find(o=>o.id===a)
   if(k==='slash'&&a===id)this.kick=.13
@@ -21,15 +21,16 @@ export class Lite{
   const fx=gestures(p)
   this.zoom=p.aim&&!p.use&&!p.reload&&!fx.swap&&!fx.toss?1:0;this.kick-=dt;this.t+=dt
   let fov=this.zoom?(p.optic?[0,43,25,16][p.optic]:family[p.weapon]===3?24:opt.fov-17):opt.fov
+  const rush=dashMotion(p,opt.motion),bank=sideways(p)*rush
+  fov+=14*rush
   let f=y/Math.tan(fov*Math.PI/360),s=sin(p.yaw),d=cos(p.yaw),tilt=sin(p.pitch),a=cos(p.pitch)
-  const offset=shoulder(g,p,this,dt,opt.third),eye=offset||{x:p.x,y:p.y+1.55,z:p.z}
+  const eye={x:p.x,y:p.y+1.55-rush*.058,z:p.z}
   function local(X,Y,Z){
    X-=eye.x;Y-=eye.y;Z-=eye.z
    let u=X*d+Z*s,v=X*s-Z*d
    return [u,Y*a-v*tilt,v*a+Y*tilt]
   }
   this.project=(...args)=>{let [u,v,z]=local(...args);return z>.04?[x+u*f/z,y-v*f/z]:null}
-  this.reticle=offset?this.project(...offset.target):null
   function poly(pts,col,line=false){
    let vs=pts.map(v=>local(...v)),prev=vs.at(-1),n=0;c.beginPath()
    function add([u,v,z]){let X=x+u*f/z,Y=y-v*f/z;if(n++)c.lineTo(X,Y);else c.moveTo(X,Y)}
@@ -119,16 +120,15 @@ export class Lite{
   function rect(X,Y,W,H,col){c.fillStyle=col;c.fillRect(X,Y,W,H)}
   for(let q of [...g.players].sort((a,b)=>dist(p,b)-dist(p,a))){
    let pos=this.project(q.x,q.y+1,q.z)
-   if(!pos||(!q.hp&&q.dead<1.74)||(q.id===p.id?!offset:!sight(g.world,p,q)))continue
+   if(!pos||(!q.hp&&q.dead<1.74)||q.id===p.id||!sight(g.world,p,q))continue
    let [X,Y]=pos,r=f/Math.max(.4,local(q.x,q.y+1,q.z)[2]),col=g.team?(q.team?'#389ffc':'#f45224'):colors[q.skin]
-   const own=q.id===p.id
    let phase=this.cycles.get(q.id)||0
    if(q.hp&&q.ground)phase=(phase+dt*cadence(hypot(q.vx,q.vz)))%1
    this.cycles.set(q.id,phase)
    let pose=((Math.round((Math.atan2(q.x-eye.x,eye.z-q.z)-q.yaw)/1.570796))%4+4)%4
    let action=gestures(q).toss?'toss':q.use?q.item===1?'wrap':'sip':''
-   const {legs,hip,run}=strideFrame(q,phase,pose,own)
-   const upper=torso(q,col,pose,action,own,run,phase),scale=r/92
+   const {legs,hip,run}=strideFrame(q,phase,pose)
+   const upper=torso(q,col,pose,action,run),scale=r/92
    c.beginPath();c.ellipse(X,Y+r,.51*r,.13*r,0,0,Math.PI*2);c.fillStyle='#101a3655';c.fill()
    if(q.shield){c.strokeStyle='#8cffff';c.lineWidth=2;c.stroke()}
    c.save()
@@ -150,7 +150,7 @@ export class Lite{
   }
   for(let b of g.bombs){let pos=this.project(b.x,b.y,b.z);if(pos){let r=clamp(.38*f/(dist(p,b)||.1),6,45);rect(pos[0]-r/2,pos[1]-r/2,r,r,'#343e32');rect(pos[0]-r/2,pos[1]-r/8,r,r/4,b.fuse%12<6?'#ff491d':'#ffe78d')}}
   this.traces=this.traces.filter(t=>(t.t-=dt)>0)
-  for(let q of this.traces){let A=q.own&&!offset?[x+h*.18,h*.77]:this.project(q.x,q.y,q.z),B=this.project(...q.end)
+  for(let q of this.traces){let A=q.own?[x+h*.18,h*.77]:this.project(q.x,q.y,q.z),B=this.project(...q.end)
    if(A&&B){c.beginPath();c.moveTo(...A);c.lineTo(...B);c.strokeStyle='#ffe598';c.stroke()}
   }
   this.blasts=this.blasts.filter(b=>(b.t-=dt)>0)
@@ -163,7 +163,6 @@ export class Lite{
    }
    c.globalAlpha=1
   }
-  if(offset)return
   if(p.use&&!fx.toss){
    const progress=1-p.use/(p.item===1?1.5:.78)
    const hands=itemSprite(p.item===1?'wrap':'sip',progress)
@@ -173,7 +172,7 @@ export class Lite{
   if(!this.zoom||p.optic<2&&family[p.weapon]!==3){
    let gun=rifle(p,this.zoom),kick=Math.max(this.kick,0)*7,rl=Math.max(fx.swap,sin(fx.toss*Math.PI),sin(Math.PI*p.reload/guns[p.weapon].reload))
    let bob=opt.motion&&!this.zoom?Math.min(1,hypot(p.vx,p.vz)*.2)*sin(this.t*13):0
-   c.save();c.translate(x+bob*h*.012,y+h*(rl*.24-kick*.035+Math.abs(bob)*.01));c.scale(h*.001,h*.001);c.rotate(-rl*.46+(p.weapon===knife?kick*.8:0))
+   c.save();c.translate(x+bob*h*.012-bank*h*.06,y+h*(rush*.08+rl*.24-kick*.035+Math.abs(bob)*.01));c.scale(h*.001,h*.001);c.rotate(-rl*.46+rush*.14-bank*.09+(p.weapon===knife?kick*.8:0))
    if(this.kick>.048&&p.weapon!==knife){
     let r=[84,66,110,125,55][family[p.weapon]]
     c.drawImage(sprite('flash'),gun.x-r,gun.y-r,r*2,r*2)

@@ -1,4 +1,4 @@
-import {dt,knife,gear,weapons,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=8'
+import {dt,knife,gear,weapons,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=12'
 const random=Math.random, pick=a=>a[Math.floor(random()*a.length)]
 const botNames=['Juno','Knox','Mako','Silva','Kite','Rei','Dune','Rook','Echo','Kuro','Nyx','Atlas']
 const graphs=[]
@@ -26,10 +26,41 @@ function graph(world){
   }
   return true
  }
- let cost=nodes.map(a=>nodes.map(b=>direct(a,b,.46)?dist(a,b):Infinity)),next=nodes.map(()=>nodes.map((_,i)=>i))
- for(let k=0;k<nodes.length;k++)for(let i=0;i<nodes.length;i++)for(let j=0;j<nodes.length;j++){
-  let via=cost[i][k]+cost[k][j]
-  if(via<cost[i][j]){cost[i][j]=via;next[i][j]=next[i][k]}
+ // Build visibility edges once and search only the part of the graph
+ // needed for each route. No cubic all-pairs pass when starting a match.
+ const edges=nodes.map(()=>[])
+ for(let i=0;i<nodes.length;i++)for(let j=0;j<i;j++){
+  const a=nodes[i],b=nodes[j]
+  if(direct(a,b,.46)){
+   const length=dist(a,b)
+   edges[i].push([j,length]);edges[j].push([i,length])
+  }
+ }
+ const routes=new Map()
+ function route(from,to){
+  const key=from*nodes.length+to
+  if(routes.has(key))return routes.get(key)
+  const cost=new Float64Array(nodes.length).fill(Infinity),prev=new Int32Array(nodes.length)
+  const open=new Set([from]),estimate=new Float64Array(nodes.length)
+  cost[from]=0
+  while(open.size){
+   let best=Infinity,i
+   for(const k of open)if(estimate[k]<best){i=k;best=estimate[k]}
+   if(i===to){
+    const path=[]
+    while(i!==from){path.push(nodes[i]);i=prev[i]}
+    if(routes.size>=1024)routes.delete(routes.keys().next().value)
+    routes.set(key,path)
+    return path
+   }
+   open.delete(i)
+   for(const [k,len] of edges[i]){
+    const d=cost[i]+len
+    if(d>=cost[k])continue
+    cost[k]=d;prev[k]=i;estimate[k]=d+dist(nodes[k],nodes[to]);open.add(k)
+   }
+  }
+  return []
  }
  function closest(a){
   let best=Infinity,m=-1
@@ -43,7 +74,7 @@ function graph(world){
   if(direct(a,b))return b
   let i=closest(a),j=closest(b)
   if(i<0||j<0)return b
-  for(let n=0;n<10&&i!==j&&direct(a,nodes[next[i][j]]);n++)i=next[i][j]
+  for(const node of route(i,j))if(direct(a,node))return node
   return nodes[i]
  }
 }
@@ -56,7 +87,7 @@ export function start(config,roster){
  for(let j=0;j<n;j++){
   let human=roster[j],kit=human?.kit??[0,1,2,0,3,1,0,2][j]
   let p={id:human?.id??(10000+j),name:human?.name??botNames[j],bot:!human,team:team?j%2:j,
-   character:human?(human.character===1?1:0):j%2,finishes:human?.finishes,...weapons({kit,second:human?.second}),optic:human?.optic??0,skin:human?.skin??j%6,hold:0,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
+   finishes:human?.finishes,...weapons({kit,second:human?.second}),optic:human?.optic??0,skin:human?.skin??j%6,hold:0,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
   spawn(game,p);game.players.push(p)
  }
  return game
@@ -64,12 +95,20 @@ export function start(config,roster){
 function spawn(g,p){
  let best=-Infinity,loc
  for(let [x,z] of g.world.spawns){
-  let m={x,z,y:0},score=100
+  const m={x,z,y:0}
+  let nearest=Infinity,ally=Infinity,exposed=false
   for(let q of g.players)if(q.hp>0&&q.id!==p.id){
-   let enemy=q.team!==p.team
-   score=Math.min(score,dist(m,q)+(enemy?(sight(g.world,m,q)?-9:0):14))
+   const d=dist(m,q)
+   if(q.team===p.team)ally=Math.min(ally,d)
+   else{
+    nearest=Math.min(nearest,d)
+    if(d<55&&sight(g.world,m,q))exposed=true
+   }
   }
-  score+=random()*5
+  // Prefer cover one short run from a fight, even in two-player rooms.
+  let score=Number.isFinite(nearest)?-Math.abs(nearest-39):-Math.abs(hypot(x,z)-32)
+  score-=Math.max(0,21-nearest)*3+Math.max(0,11-ally)*5+(exposed?16:0)
+  score+=random()*9
   if(g.team&&Math.sign(z)!==(p.team?-1:1))score-=g.tick<0?150:12
   if(score>best){loc=m;best=score}
  }
@@ -93,7 +132,7 @@ function think(g,p){
  if(--b.think<=0||!target&&b.target>=0){
   b.think=5+Math.floor(random()*4)
   let enemies=g.players.filter(q=>q.hp>0&&q.team!==p.team).sort((a,c)=>dist(p,a)-dist(p,c))
-  target=enemies.find(q=>!q.shield&&sight(g.world,p,q))
+  target=enemies.find(q=>!q.shield&&dist(p,q)<(p.weapon===3?66:p.weapon===2?19:39)&&sight(g.world,p,q))
   if(b.target!==target?.id){
    b.react=g.tick+level.reaction+random()*12
    b.until=0
@@ -135,7 +174,10 @@ function think(g,p){
   if(diff&&p.hp<43&&p.med&&!p.use&&random()<.015)i.act|=32
   if(diff>=2&&d>7&&d<18&&random()<.001*(diff-1)&&!p.grenade)i.act|=16
   if(diff>=2&&p.hp<64&&random()<.006*(diff-1)&&!p.dash)i.act|=1
- }else if(p.mag<guns[p.weapon].mag*.48)i.act|=4
+ }else{
+  if(p.mag<guns[p.weapon].mag*.48)i.act|=4
+  if(hypot(dx,dz)>12)speed=Math.max(speed,.95)
+ }
  let turn=level.turn
  i.yaw=p.yaw+clamp(angle(yaw-p.yaw),-turn,turn);i.pitch=p.pitch+(pitch-p.pitch)*.25
  let f=speed/Math.max(1,hypot(dx,dz))
@@ -253,7 +295,7 @@ export function step(g,get){
   if(i){
    let dash=p.dash,jump=p.ground
    move(g.world,p,i)
-   if(!dash&&p.burst)g.events.push(['dash',p.id])
+   if(p.dash>dash)g.events.push(['dash',p.id])
    if(jump&&!p.ground&&p.vy>0)g.events.push(['jump',p.id])
   }else i={...empty(),yaw:p.yaw,pitch:p.pitch}
   p.shield=Math.max(0,p.shield-dt);p.grenade=Math.max(0,p.grenade-dt)

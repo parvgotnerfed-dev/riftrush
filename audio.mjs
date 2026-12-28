@@ -1,5 +1,5 @@
 // Original procedural sounds. No samples or remote audio.
-import {cos,sin,hypot,clamp} from './arena.mjs?v=8'
+import {cos,sin,hypot,clamp} from './arena.mjs?v=12'
 // Resonance, transient width, open-air decay, high-frequency energy, output,
 // then the times of the mechanical return or manual cycling sounds.
 const reports=[
@@ -163,11 +163,12 @@ export class Sound{
   else if(k==='step'){n(630,80,.125,.34);n(3300,370,.099,.104,.023);t(125,44,.085,.127)}
   else if(k==='jump'||k==='toss'){n(640,2150,.25,.22);t(71,175,.2,.12)}
   else if(k==='dash'){
-   n(2500,180,.52,.36);s('band',560,1680,.34,.27,.012)
-   for(let [j,at] of [0,.122,.266].entries()){
-    t(130-j*7,48,.129,.3,at);n(940,115,.145,.57,at)
-    n(4400,650,.115,.19,at+.018)
-   }
+   // Launch, sweeping air and a soft foot plant as control returns.
+   const side=me?pan:clamp(w,-1,1)*.68
+   t(143,41,.17,.48);n(5800,670,.095,.33)
+   this.voice('band',380,3300,.235,.54*m,0,side,false,.047)
+   this.voice('noise',3650,155,.325,.47*m,.044,me?pan:-side*.48,false,.046)
+   t(96,38,.14,.23,.209);n(1100,110,.163,.36,.216)
   }
   else if(k==='reload'||k==='swap'||k==='ready'){n(7400,880,.11,.43);t(480,135,.074,.17);n(4500,360,.167,.29,.112);t(220,81,.09,.16,.128)}
   else if(k==='sip'){

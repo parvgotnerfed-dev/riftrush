@@ -1,4 +1,4 @@
-import {clamp,guns,skins} from './arena.mjs?v=8'
+import {clamp,guns,skins} from './arena.mjs?v=12'
 
 export const ranks=['Bronze','Silver','Gold','Platinum','Diamond','Master','Apex']
 export const thresholds=[0,3,9,18,32,50]

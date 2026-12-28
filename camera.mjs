@@ -1,19 +1,15 @@
-import {cast,ray,sin,cos,hypot,clamp,knife} from './arena.mjs?v=8'
+import {sin,cos,hypot,clamp,knife,dashCooldown} from './arena.mjs?v=12'
 
-// A padded cast prevents the shoulder camera crossing a corner. Pull in
-// immediately, ease back out, and switch to eye level in a tight space.
-export function shoulder(g,p,state,dt,enabled){
- if(!enabled||p.aim&&!p.use||!p.hp){state.boom=0;return null}
- const s=sin(p.yaw),c=cos(p.yaw),v=sin(p.pitch),h=cos(p.pitch)
- const back=2.78*h+.37*v,dx=.68*c-back*s,dy=.37*h-2.78*v,dz=.68*s+back*c
- const length=hypot(dx,dy,dz),eye=p.y+1.55
- const available=cast(g.world,p.x,eye,p.z,dx/length,dy/length,dz/length,length,.17)
- const safe=Math.max(0,Math.min(available-.055,dy<0?(eye-.16)*length/-dy:length))
- state.boom=Math.min(safe,(state.boom??length)+dt*11)
- const f=clamp(state.boom/length,0,1)
- if(state.boom<.87)return null
- const target=ray(g.world,p,g.players,p.yaw,p.pitch).end
- return {x:p.x+dx*f,y:eye+dy*f,z:p.z+dz*f,target}
+// Decay over the final part of the burst. Leave scoped aim undisturbed.
+export function dashMotion(p,motion){
+ const age=dashCooldown-p.dash
+ if(!motion||!p.hp||age>=.32||p.aim)return 0
+ const u=clamp((age-.055)/.265,0,1)
+ const power=1-u*u*(3-2*u)
+ return power*Math.min(1,(age+.016)/.046)
+}
+export function sideways(p){
+ return (p.vx*cos(p.yaw)+p.vz*sin(p.yaw))/Math.max(1,hypot(p.vx,p.vz))
 }
 
 export function gestures(p){

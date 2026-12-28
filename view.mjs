@@ -1,10 +1,10 @@
-import {sprite} from './effects.mjs?v=8'
+import {sprite} from './effects.mjs?v=12'
 import * as T from './engine.js'
-import {group,mesh,flat,builder} from './geometry.mjs?v=9'
-import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=11'
+import {group,mesh,flat,builder} from './geometry.mjs?v=12'
+import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=12'
 export {weapon,runner}
-import {shoulder,gestures} from './camera.mjs?v=10'
-import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=8'
+import {dashMotion,sideways,gestures} from './camera.mjs?v=12'
+import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=12'
 const TAU=Math.PI*2,V=(...a)=>new T.Vector3(...a)
 const palettes=[
  {sky:'#4596d9',haze:'#ffe9c7',fog:'#f4d4b8',floor:'#c6b7a1',line:'#f8eee2',body:'#eadcca',dark:'#425365',trim:'#ff5724',alt:'#248ca2',rock:'#b46b4b',shadow:'#474969'},
@@ -36,10 +36,14 @@ function deck(world,pal,mobile){
    c.fillStyle=rnd()<.5?'#030e1c12':'#ffffff1e';c.fillRect(rnd()*2*R-R,rnd()*2*R-R,.02+rnd()*.065,.016+rnd()*.06)
   }
   for(let i=0;i<4;i++){
-   c.rotate(Math.PI/2);c.fillStyle=pal.line;c.fillRect(-22,21.5,44,.095)
+   c.rotate(Math.PI/2)
+   for(let lane of [22,46,R-2]){
+    c.fillStyle=pal.line;c.fillRect(-lane,lane-.5,lane*2,.13)
+    c.fillStyle=pal.trim;c.fillRect(-lane,lane-.3,lane*2,.22)
+    for(let x=-lane;x<lane;x+=1)c.fillRect(x,lane+.22,.1,.4)
+   }
+   c.fillStyle=pal.line
    c.fillRect(-10,7.5,20,.08);c.fillRect(-6,18,12,.095)
-   c.fillStyle=pal.trim;c.fillRect(-22,21.7,44,.2)
-   for(let x=-22;x<22;x+=.7){c.fillStyle=pal.line;c.fillRect(x,22.2,.06,.34)}
    for(let j=0;j<3;j++){
     c.beginPath();c.moveTo(-.8,12+j*.6);c.lineTo(0,11.6+j*.6);c.lineTo(.8,12+j*.6)
     c.lineWidth=.22;c.strokeStyle=pal.line;c.stroke()
@@ -58,13 +62,13 @@ function deck(world,pal,mobile){
 }
 function scenery(scene,world,mobile){
  let m=world.id,R=world.radius,p=palettes[m%3],night=m===1,ice=m===2,rnd=rng(789+m),{box,tube,put,finish}=builder(scene,mobile?R*.9:0,night)
- scene.fog=new T.FogExp2(p.fog,m===3?.009:night?.023:.018)
+ scene.fog=new T.FogExp2(p.fog,night?.008:.0065)
  scene.background=new T.Color(p.haze)
  let sky=tex(16,512,(c,w,h)=>{
   let g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#162449');g.addColorStop(.29,p.sky);g.addColorStop(.51,p.haze);g.addColorStop(1,p.haze);c.fillStyle=g;c.fillRect(0,0,w,h)
  })
- mesh(scene,new T.SphereGeometry(118,mobile?24:40,mobile?16:32),flat('white',{side:T.BackSide,map:sky,fog:false,depthWrite:false})).renderOrder=-5
- let sun=mesh(scene,new T.CircleGeometry(night?10:7,48),flat(night?'#ffeaff':'#fff7cf',{fog:false}),-66,38,-65)
+ mesh(scene,new T.SphereGeometry(198,mobile?24:40,mobile?16:32),flat('white',{side:T.BackSide,map:sky,fog:false,depthWrite:false})).renderOrder=-5
+ let sun=mesh(scene,new T.CircleGeometry(night?16:12,48),flat(night?'#ffeaff':'#fff7cf',{fog:false}),-114,65,-113)
  sun.lookAt(0,0,0)
  const floor=plane(scene,deck(world,p,mobile),R*2,R*2,0,0,0);floor.rotation.x=-Math.PI/2
  for(let i=0;i<92;i+=mobile?3:1){
@@ -81,7 +85,7 @@ function scenery(scene,world,mobile){
   }
  }
  if(!night)for(let j=0;j<42;j+=mobile?3:1){
-  let a=rnd()*TAU;box('#fffbeb',sin(a)*72,12+rnd()*24,cos(a)*72,6+rnd()*28,.26+rnd()*.7,2,0,a,0,true)
+  let a=rnd()*TAU;box('#fffbeb',sin(a)*120,12+rnd()*24,cos(a)*120,6+rnd()*28,.26+rnd()*.7,2,0,a,0,true)
  }
  let signs=new Map()
  function sign(label,col,x,y,z,ang,w,h){
@@ -96,11 +100,11 @@ function scenery(scene,world,mobile){
  }
  for(let i=0;i<4;i++){
   let a=TAU*i/4,u=sin(a),v=cos(a),col=i%2?p.alt:p.trim
-  for(let j=-21;j<=21;j+=6){
+  for(let j=-63;j<=63;j+=9){
    let x=u*R+v*j,z=v*R-u*j
    box(p.dark,x,2.38,z,.32,4.8,.43,0,a)
    box(p.body,x+u*2,3,z+v*2,4,5+rnd()*4,2,0,a)
-   if(!mobile&&j%3===0)box(night?col:light,x-u*.27,3.82,z-v*.27,2.7,.095,.1,0,a,0,true)
+   if(!mobile&&j%2===0)box(night?col:light,x-u*.27,3.82,z-v*.27,2.7,.095,.1,0,a,0,true)
   }
   let x=u*(R-.2),z=v*(R-.2)
   box(p.dark,x,1.9,z,6.8,3.8,.25,0,a)
@@ -189,7 +193,7 @@ export class View{
  constructor(canvas){
   this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
   this.r.autoClear=false;this.scale=1;this.w=0;this.weaponCache=new Map()
-  this.camera=new T.PerspectiveCamera(74,1,.042,160)
+  this.camera=new T.PerspectiveCamera(74,1,.042,320)
   this.handCam=new T.PerspectiveCamera(64,1,.027,6)
   this.hands=new T.Scene()
   this.hands.add(new T.HemisphereLight('#ffffff','#b4afc4',1.88))
@@ -203,7 +207,7 @@ export class View{
   this.glow=new T.PointLight('#ff9a40',0,1.6);this.hands.add(this.glow)
  }
  setup(g,opt={}){
-  this.mobile=!!opt.touch;this.third=!!opt.third;this.boom=2.9;this.reticle=null;this.lastKey=null
+  this.mobile=!!opt.touch;this.lastKey=null
   if(this.scene)dispose(this.scene)
   this.scene=new T.Scene();this.avatars=new Map();this.fx=[];this.t=0;this.recoil=0;this.zoom=0;this.shake=0;this.walk=0;this.lean=0
   this.slashTime=0;this.flashTime=0
@@ -240,7 +244,7 @@ export class View{
    return o
   })
   let arr=new Float32Array((this.mobile?72:650)*3)
-  for(let j=0;j<arr.length;j++)arr[j]=(Math.random()-.5)*(j%3===1?19:52)
+  for(let j=0;j<arr.length;j++)arr[j]=(Math.random()-.5)*(j%3===1?19:world.radius*2)
   let geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(arr,3))
   this.dust=new T.Points(geo,new T.PointsMaterial({size:world.id===2?.068:.041,color:world.id===2?'white':'#ffe588',transparent:true,opacity:.8}))
   if(!this.mobile||world.id===2)this.scene.add(this.dust)
@@ -271,7 +275,7 @@ export class View{
   if(k==='slash'&&a===id)this.slashTime=.34
   if(k==='shot'&&p){
    let right=sin(p.yaw),forward=-cos(p.yaw)
-   if(a!==id||this.third)this.puff('flash',p.x+right*.92-forward*.22,p.y+1.32+sin(p.pitch)*.92,p.z+forward*.92+right*.22,.76,.07)
+   if(a!==id)this.puff('flash',p.x+right*.92-forward*.22,p.y+1.32+sin(p.pitch)*.92,p.z+forward*.92+right*.22,.76,.07)
    for(let j=0;j<(this.mobile?Math.min(2,c.length):c.length);j++){
     const end=c[j]
     this.particle(a===id?'#fff3a2':'#ff8545',p.x+right*.82-forward*.22,p.y+1.32+sin(p.pitch)*.82,p.z+forward*.82+right*.22,.011,.055,0,0,0,end)
@@ -311,16 +315,14 @@ export class View{
   this.zoom+=((aim?1:0)-this.zoom)*(1-Math.exp(-dt*19))
   const speed=Math.min(1,hypot(p.vx,p.vz)/6.4),motion=opt.motion?1:0
   let a=p.yaw,pitch=p.pitch,shake=this.shake*motion
-  this.walk+=dt*speed*13;this.lean+=((p.vx*cos(a)+p.vz*sin(a))*.003-this.lean)*Math.min(1,dt*9)
-  let bob=sin(this.walk)*speed*motion*(p.ground?1:0)
-  const offset=shoulder(g,p,this,dt,opt.third)
-  this.third=!!offset
-  if(offset)cam.position.set(offset.x,offset.y+bob*.014,offset.z)
-  else cam.position.set(p.x,p.y+1.55+bob*.022,p.z)
+  const rush=dashMotion(p,opt.motion),side=sideways(p),bank=side*rush
+  this.walk+=dt*speed*13
+  this.lean+=((side*speed*.018+bank*.056)*motion*(1-this.zoom)-this.lean)*(1-Math.exp(-dt*19))
+  let bob=sin(this.walk)*speed*motion*(p.ground?1:0)*(1-rush)
+  cam.position.set(p.x,p.y+1.55+bob*.022-rush*.058,p.z)
   cam.rotation.set(pitch+this.recoil*.017*motion+(Math.random()-.5)*shake*.22,-a,-this.lean*motion,'YXZ')
-  cam.fov=opt.fov-this.zoom*(p.optic?opt.fov-[0,43,25,16][p.optic]:family[p.weapon]===3?opt.fov-24:17)+(p.burst?9:0)*motion
+  cam.fov=opt.fov-this.zoom*(p.optic?opt.fov-[0,43,25,16][p.optic]:family[p.weapon]===3?opt.fov-24:17)+rush*14*(1-this.zoom)
   cam.updateProjectionMatrix();cam.updateMatrixWorld()
-  this.reticle=offset?this.project(...offset.target):null
   this.shake=Math.max(0,this.shake-dt)
   this.recoil*=Math.exp(-dt*13)
   this.flame.intensity*=Math.exp(-dt*15)
@@ -334,14 +336,12 @@ export class View{
   }
   for(let av of this.avatars.values())av.root.visible=false
   for(let q of g.players){
-   if(q.id===p.id&&!offset||!q.hp&&q.dead<1.74)continue
-   if(q.id!==p.id){
-    const dx=q.x-cam.position.x,dz=q.z-cam.position.z
-    if(dx*sin(a)-dz*cos(a)<-1.65&&Math.abs(pitch)<.55)continue
-    if(this.mobile&&dx*dx+dz*dz>36&&!sight(g.world,p,q)&&
-     !sight(g.world,{x:cam.position.x,y:cam.position.y-1.5,z:cam.position.z},{x:q.x,y:q.y+.32,z:q.z}))continue
-   }
-   if(!this.avatars.has(q.id))this.avatars.set(q.id,runner(this.scene,g.team?(q.team?'#00aeff':'#ff581d'):colors[q.skin],q.character,q.id===id))
+   if(q.id===p.id||!q.hp&&q.dead<1.74)continue
+   const dx=q.x-cam.position.x,dz=q.z-cam.position.z
+   if(dx*sin(a)-dz*cos(a)<-1.65&&Math.abs(pitch)<.55)continue
+   if(this.mobile&&dx*dx+dz*dz>36&&!sight(g.world,p,q)&&
+    !sight(g.world,{x:cam.position.x,y:cam.position.y-1.5,z:cam.position.z},{x:q.x,y:q.y+.32,z:q.z}))continue
+   if(!this.avatars.has(q.id))this.avatars.set(q.id,runner(this.scene,g.team?(q.team?'#00aeff':'#ff581d'):colors[q.skin]))
    const av=this.avatars.get(q.id)
    av.root.visible=true
    pose(av,q,t,dt,gestures(q),opt.motion)
@@ -357,10 +357,10 @@ export class View{
   }
   this.r.clear();this.r.render(this.scene,cam)
   let flash=this.flashTime/.055;this.flashTime=Math.max(0,this.flashTime-dt)
-  if(offset||scope&&this.zoom>.87){this.lastKey=null;return}
+  if(scope&&this.zoom>.87){this.lastKey=null;return}
   const skin=finishOf(p)
-  let key=p.weapon*10+skin+(p.character||0)*100
-  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin,true,p.character);this.weaponCache.set(key,gun);this.hands.add(gun)}
+  let key=p.weapon*10+skin
+  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
   // Lower the outgoing weapon, switch models off screen, then raise the new one.
   if(this.lastKey!==null&&p.drawTime>.115)key=this.lastKey
   else this.lastKey=key
@@ -369,11 +369,11 @@ export class View{
   animateFinish(gun,t,!opt.motion)
   const reload=p.reload?sin(Math.PI*p.reload/guns[p.weapon].reload):0
   const use=p.use?Math.min(1,Math.min(useProgress(p),1-useProgress(p))*7):0
-  const dip=Math.max(use,act.swap,act.toss?sin(act.toss*Math.PI):0),sprint=p.burst?1:0
+  const dip=Math.max(use,act.swap,act.toss?sin(act.toss*Math.PI):0),sprint=rush*(1-f)
   const rl=Math.max(reload,dip)
   const lift=p.weapon===knife?.226:.196,depth=p.weapon===knife?.402:p.weapon===4?.436:.332
-  gun.position.set((.176+bob*.009)*(1-f)+rl*.048,-lift*(1-f)-(gun.userData.sight||.1)*f+Math.abs(bob)*.009-dip*.365-reload*.046+rec*.017-sprint*.084,-depth+rec*.045+f*.04)
-  gun.rotation.set(.07*(1-f)+rec*.085+reload*.38-dip*.65,.16*(1-f)+rl*.49+sprint*.39,-.045*(1-f)-rl*.83+this.lean)
+  gun.position.set((.176+bob*.009)*(1-f)+rl*.048-bank*.05,-lift*(1-f)-(gun.userData.sight||.1)*f+Math.abs(bob)*.009-dip*.365-reload*.046+rec*.017-sprint*.063,-depth+rec*.045+f*.04+sprint*.045)
+  gun.rotation.set(.07*(1-f)+rec*.085+reload*.38-dip*.65,.16*(1-f)+rl*.49+sprint*.23,-.045*(1-f)-rl*.83+this.lean-sprint*.18)
   for(const item of Object.values(this.tools))item.visible=false
   if(p.use||act.toss){
    const kind=act.toss?'toss':p.item===1?'wrap':'sip',item=this.tools[kind]

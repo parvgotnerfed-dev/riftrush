@@ -36,18 +36,42 @@ console.log('All weapon damage, magazine, head hitbox and reload checks passed')
  Object.assign(host,{game:state,round:1,links:new Map([[1,{queue:q,c:{open:true,send:m=>down.push(structuredClone(m))}}]])})
  Object.assign(guest,{id:1,game:client,pending:[],batch:[],round:1,active:true,cb:{events(){},end(){}},frames:[],clock:-180,server:{open:true,send:m=>{if(m.t==='input')q.push(...structuredClone(m.batch))}}})
  for(let i=1;i<=450;i++){
-  if(client.tick>=0)guest.predict(client.players[1],{...empty(),seq:i,x:1,yaw:i*.01})
+  if(client.tick>=0)guest.predict(client.players[1],{...empty(),seq:i,x:1,yaw:i*.01,act:i===425?key.dash:0})
   step(state,p=>p.id?host.command(p):empty());host.sync(state,state.events);state.events=[]
   if(i%3===0){for(let m of down)guest.receive(m);down=[]}
   guest.interpolate(1/60);assert(Number.isFinite(client.players[0].x))
   assert(client.players[1].ack>=acks);acks=client.players[1].ack
  }
+ assert(client.players[1].dash>2.5)
  assert(acks>440)
  assert(Math.hypot(state.players[1].x-client.players[1].x,state.players[1].z-client.players[1].z)<.25)
  console.log('Input acknowledgement, prediction and interpolation passed in memory')
 }
+{
+ const {dashMotion}=await import('./camera.mjs')
+ const world={blocks:[]}
+ const fresh=()=>({x:0,y:0,z:0,ground:true,hp:100,weapon:0,dash:0,burst:0,vx:0,vy:0,vz:0})
+ for(const [x,z] of [[0,0],[1,0],[-1,1],[0,-1],[.25,.15]]){
+  const p=fresh()
+  move(world,p,{...empty(),x,z,act:key.dash})
+  assert(dashMotion(p,true)>0&&!dashMotion(p,false))
+  for(let i=1;i<14;i++)move(world,p,{...empty(),yaw:2,act:key.dash})
+  const d=Math.hypot(p.x,p.z)
+  assert(d>7&&d<7.4)
+  assert(Math.abs(p.x/d-x/(Math.hypot(x,z)||1))<1e-6)
+  assert(Math.abs(p.z/d+(z||(!x?1:0))/(Math.hypot(x,z)||1))<1e-6)
+  for(let i=14;i<192;i++)move(world,p,{...empty(),act:key.dash})
+  assert(!p.burst&&!dashMotion(p,true))
+  move(world,p,{...empty(),act:key.dash});assert(p.burst)
+ }
+ const p=fresh(),wall={blocks:[{l:2,r:3.2,b:-20,t:20,h:4}]}
+ for(let i=0;i<14;i++)move(wall,p,{...empty(),x:1,z:1,act:key.dash})
+ assert(Math.abs(p.x-1.62)<.001&&p.z<-4.9)
+ console.log('Dash distance, direction, cooldown, motion preference and wall slide passed')
+}
 for(let map=0;map<4;map++){
  let world=arena(map)
+ assert.equal(world.radius,70)
  for(let [x,z] of [...world.pads,...world.spawns,...world.zones])assert(!world.blocks.some(a=>inside(a,x,z,.38)),[map,x,z].join(','))
  for(let mode=0;mode<4;mode++){
   let g=start({...config,map,mode,size:8},[])
@@ -184,33 +208,21 @@ for(let map=0;map<4;map++){
 }
 
 {
- const {shoulder,gestures}=await import('./camera.mjs')
- const g=start(config,[{...humans[0],character:1},humans[1]]),[p,q]=g.players
- const scene={players:[p],world:{blocks:[]}}
- Object.assign(p,{x:0,y:0,z:0,yaw:0,pitch:0,aim:false})
- assert.equal(snapshot(g).players[0].character,1)
- assert.equal(q.character,0)
- assert.equal(shoulder(scene,p,{},.02,false),null)
- const cam=shoulder(scene,p,{},.02,true)
- assert(cam.z>2&&cam.x>0&&cam.target[2]<-100)
- p.aim=true;assert.equal(shoulder(scene,p,{},.02,true),null)
- p.aim=false
- scene.world.blocks.push({l:-5,r:5,b:1.8,t:2.1,h:4})
- assert(shoulder(scene,p,{},.02,true).z<1.8)
- scene.world.blocks[0].b=.82
- assert.equal(shoulder(scene,p,{},.02,true),null)
+ const {gestures}=await import('./camera.mjs')
+ const g=start(config,[{...humans[0],character:1},humans[1]]),[p]=g.players
+ assert(!('character' in snapshot(g).players[0]))
  g.tick=1
  step(g,u=>({...empty(),act:u===p?key.grenade:0}))
  assert(gestures(p).toss>0&&p.windup>0&&!g.bombs.length)
  for(let j=0;j<10;j++)step(g,empty)
  assert.equal(g.bombs.length,1)
  assert.equal(p.windup,0)
- console.log('Characters, camera clearance, scope and grenade release timing passed')
+ console.log('Legacy profile cleanup and grenade release timing passed')
 }
 {
  const {runner,pose,weapon,animateFinish}=await import('./models.mjs')
- for(let character=0;character<2;character++){
-  const av=runner(null,'#cd5623',character,true),p=start(config,humans).players[0]
+ {
+  const av=runner(null,'#cd5623'),p=start(config,humans).players[0]
   for(const patch of [{},{swap:1},{toss:.36},{item:1},{item:2},{head:true}]){
    p.use=patch.item?.38:0;p.item=patch.item||0
    if(patch.head){p.hp=0;p.dead=2.1}
@@ -227,7 +239,7 @@ for(let map=0;map<4;map++){
   animateFinish(m,2,true);const still=colors.slice()
   animateFinish(m,4,true);assert.deepEqual(still,colors)
  }
- console.log('Both character rigs, props, death pose and animated weapon finishes passed')
+ console.log('Remote model, props, death pose and animated weapon finishes passed')
 }
 {
  const {report}=await import('./audio.mjs')
@@ -245,8 +257,8 @@ for(let map=0;map<4;map++){
 {
  const {runner,pose,prop,useHands}=await import('./models.mjs')
  const {gestures}=await import('./camera.mjs')
- for(const character of [0,1]){
-  const av=runner(null,'#309bca',character,true),p=start(config,humans).players[0]
+ {
+  const av=runner(null,'#309bca'),p=start(config,humans).players[0]
   for(const weapon of guns.keys()){
    const points=[]
    for(const pitch of [-.8,0,.9]){
@@ -300,7 +312,7 @@ for(let map=0;map<4;map++){
  const {runner,pose}=await import('./models.mjs')
  const {cadence}=await import('./camera.mjs')
  const {Vector3}=await import('./engine.js')
- const av=runner(null,'#ed4',1,true),p=start(config,humans).players[0]
+ const av=runner(null,'#ed4'),p=start(config,humans).players[0]
  Object.assign(p,{yaw:0,pitch:0,ground:true,x:0,y:0,z:0})
  let ranges=[]
  for(const speed of [2,6.45]){

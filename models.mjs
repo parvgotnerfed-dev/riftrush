@@ -1,8 +1,7 @@
-import {jacket,sleeves,trousers,waist,hood} from './outfit.mjs?v=11'
-import {cadence} from './camera.mjs?v=10'
+import {cadence} from './camera.mjs?v=12'
 import * as T from './engine.js'
-import {group,mesh,flat,builder} from './geometry.mjs?v=9'
-import {paints,receiver,knife,finishOf,clamp,sin,cos,hypot,guns} from './arena.mjs?v=8'
+import {group,mesh,flat,builder} from './geometry.mjs?v=12'
+import {paints,receiver,knife,finishOf,clamp,sin,cos,hypot,guns} from './arena.mjs?v=12'
 const black='#17191b',steel='#43494c',silver='#9ca4a7',rubber='#232426',edge='#62696a',cloth='#323633'
 const half=Math.PI/2
 // Scaled cylinders and oval sections keep the silhouette round without a texture atlas.
@@ -39,7 +38,7 @@ function blade(){
 }
 
 // All models face -Z. The origin is just behind the grip, level with the bore.
-export function weapon(id,skin=0,arms=true,character=0){
+export function weapon(id,skin=0,arms=true){
  if(id===knife)return blade()
  const g=group(),{box,tube,rail,oval,finish}=shapes(g)
  const pistol=id===4,smg=id===1,pump=id===2,bolt=id===3,belt=id===6,scope=bolt||id===7
@@ -184,7 +183,7 @@ export function weapon(id,skin=0,arms=true,character=0){
  }
  if(scope)tube(trim,0,.127,.014,bolt?.056:.044,.004,16,half,0,0,bolt?.056:.044,true)
  if(!pistol)for(let j=0;j<9;j++)box(trim,-.015+.0037*j,.067,-.02,.0027,.002,.007,0,0,0,true)
- if(arms)firstPersonGrip(g,id,character)
+ if(arms)firstPersonGrip(g,id)
  g.userData.end=-end-.006;g.userData.sight=pistol?.044:pump?.069:id===5?.143:.115
  finish()
  const paint=g.children.find(m=>m.material?.isMeshBasicMaterial)
@@ -261,16 +260,12 @@ function connect(m,start,end){
  m.position.copy(start);m.scale.y=dir.length()
  m.quaternion.setFromUnitVectors(up,dir.normalize())
 }
-function sleeve(parent,suit,vest,color,s,ava){
+function sleeve(parent,suit,vest,color,s){
  const upper=group(parent),lower=group(parent),a=shapes(upper),b=shapes(lower)
- if(ava==null){
-  a.taper(suit,0,.47,0,.12,1.1,.139,1.24)
-  b.taper(suit,0,.43,0,.102,1,.112,1.19)
- }else{
-  sleeves(upper,lower,ava,suit)
-  a.taper(vest,0,.402,0,.15,.092,.153)
-  a.taper(color,0,.403,0,.152,.046,.155)
- }
+ a.taper(suit,0,.47,0,.12,1.1,.139,1.24)
+ b.taper(suit,0,.43,0,.102,1,.112,1.19)
+ a.taper(vest,0,.402,0,.15,.13,.153)
+ a.taper(color,0,.403,0,.152,.087,.155)
  b.taper(vest,0,.854,0,.094,.133,.097,1.08)
  b.taper(glove,0,.947,0,.081,.175,.092,1.09)
  b.taper(black,0,.897,0,.096,.037,.1)
@@ -294,105 +289,42 @@ function reach(arm,s,origin,target,rotation,cradle,elbow){
  if(elbow)joint.copy(elbow)
  connect(arm.upper,origin,joint);connect(arm.lower,joint,wrist)
 }
-const cream='#e3ded2',lilac='#56394e',denim='#324055',scarlet='#984038'
-function faceAndHair(head,ava){
- const b=shapes(head),hair=ava?'#44252b':'#291e1e',skin=ava?'#ca8a67':'#a96442'
- contour(b,skin,[[-.123,.036,.048,-.063],[-.108,.062,.074,-.046],[-.075,.083,.09,-.036],[-.024,.099,.111,-.017],[.023,.1,.114,-.013],[.09,.092,.106],[.13,.067,.079],[.151,0,0]],18)
- b.oval(skin,0,-.023,-.129,.031,.059,.035,-.35)
- b.oval(skin,0,-.041,-.136,.04,.019,.025)
- b.oval(ava?'#964547':'#632f25',0,-.07,-.128,.05,.012,.011)
- if(!ava){
-  contour(b,hair,[[-.133,.027,.043,-.066],[-.116,.062,.077,-.044],[-.087,.081,.092,-.032],[-.074,.079,.088,-.03]],16)
-  b.oval(hair,0,-.058,-.126,.064,.012,.012)
- }
- // Slim sunglasses, swept temples and sideburns.
- b.rail(black,0,.014,-.134,.039,.009,.009)
- for(const s of [-1,1]){
-  b.oval(skin,.098*s,-.019,0,.033,.064,.041)
-  b.oval(hair,.093*s,.035,.011,.032,.1,.102)
-  b.oval(black,.05*s,.01,-.12,.092,.062,.032,0,-.28*s)
-  b.oval(ava?'#462969':'#273349',.05*s,.009,-.125,.082,.051,.027,0,-.28*s)
-  b.oval(ava?'#c3adf4':'#9ca8b9',.06*s,.021,-.136,.047,.005,.003,0,-.28*s,.08)
-  b.rail(black,.097*s,.013,-.054,.009,.011,.133,0,-s*.08)
-  b.oval(hair,.049*s,.047,-.114,.07,.01,.012,0,-.32*s,.091*s)
-  if(ava)b.oval('#f9ba57',s*.108,-.054,.002,.014,.029,.016)
-  else b.oval(hair,.083*s,-.055,-.039,.019,.096,.037,-.39)
- }
- b.oval(hair,0,.067,.036,.228,.204,.216)
- b.oval(hair,0,.021,.075,.195,.162,.133)
- if(ava){
-  // Follow the hairline around the temples and taper toward the hair tie.
-  contour(b,hair,[[.064,.094,.111,.004],[.086,.111,.135,.01],[.108,.107,.136,.013],[.134,.094,.119,.023],[.158,.074,.098,.039],[.176,.047,.068,.059],[.179,.004,.014,.075]],22,.016)
-  for(let s of [-1,1]){
-   for(let i=0;i<6;i++){
-    const x=(.054+i*.01)*s
-    contour(b,i%2?'#532e31':'#613638',[[.059-i*.007,.003,.004,-.102+.011*i,x],[.094-i*.006,.013,.029,-.09+.011*i,x],[.129-i*.006,.012,.062,-.05+.012*i,x*.97],[.155-i*.007,.009,.069,.012+.014*i,x*.85],[.173-i*.005,.003,.031,.082,x*.54]],7)
-   }
-   contour(b,'#552b2b',[[-.064,0,0,-.065,.094*s],[.012,.009,.012,-.084,.096*s],[.074,.017,.026,-.071,.091*s],[.13,.006,.015,-.031,.081*s]],8)
-  }
-  b.oval(hair,0,.144,.105,.124,.107,.123)
-  b.taper(lilac,0,.12,.146,.092,.032,.088)
- }else{
-  // Backwards canvas cap with a curved peak and a stitched centre seam.
-  b.oval('#252532',0,.09,.006,.254,.181,.281)
-  b.taper('#1c1e26',0,.064,.007,.253,.034,.282)
-  b.oval('#262731',0,.046,.151,.21,.024,.178,-.106)
-  b.oval('#b72e36',0,.179,.007,.025,.011,.026)
-  b.box('#b72e36',0,.062,-.134,.09,.015,.006)
-  b.rail(cream,0,.106,.144,.044,.021,.008,.2)
+// One anonymous, colour-coded target model for other participants only.
+const cream='#b1bdc5'
+export function runner(scene,color){
+ const root=group(scene),rig=group(root),body=group(rig,0,.95,0),head=group(body,0,.701,-.058)
+ const b=shapes(body),helmet=shapes(head),pants='#303946',w=.195
+ contour(b,'#354354',[[0,.16,.11],[.105,.168,.12],[.24,.161,.114],[.37,.194,.143],[.49,.217,.132],[.538,.177,.102],[.57,.084,.082]],16)
+ b.taper(black,0,.58,-.033,.13,.16,.14)
+ for(const side of [-1,1]){
+  b.rail(steel,0,.344,.126*side,.299,.25,.054)
+  b.rail(color,0,.39,.156*side,.271,.078,.012)
+  b.rail(black,side*.127,.49,0,.06,.134,.269)
+  b.oval(color,side*.194,.475,0,.134,.152,.192)
  }
  b.finish()
- if(!ava)return
- const tail=shapes(group(head,0,.121,.148))
- contour(tail,hair,[[-.34,.002,.005,.093],[-.283,.028,.024,.088],[-.165,.051,.039,.066],[-.077,.047,.044,.043],[-.031,.038,.033,.021],[.004,.031,.027]],12,.09)
- for(let i=-4;i<=4;i++){
-  const x=i*.011
-  contour(tail,i%2?'#6f3a39':'#542929',[
-   [-.353+i*i*.005,.001,.001,.102-i*.002,x*.63+.013],
-   [-.267,.009,.01,.11-i*i*.001,x*.86+.005],
-   [-.168,.009,.011,.105-i*i*.0012,x],
-   [-.086,.011,.012,.084-i*i*.0013,x*.91],
-   [-.035,.008,.01,.056-i*i*.0008,x*.78],
-   [.004,.003,.005,.022,x*.56]
-  ],7)
- }
- return tail.finish()
-}
-export function runner(scene,color,character=0,detailed=false){
- const ava=character===0,root=group(scene),rig=group(root),body=group(rig,0,.95,0),head=group(body,0,.701,-.058)
- const cloth=ava?lilac:scarlet,trim=ava?'#291f2c':'#4e2122',pants=ava?denim:'#282937'
- const b=shapes(body),w=ava?.179:.206
- b.taper(ava?'#bc795a':'#985837',0,.594,-.037,.106,.147,.109,1.23,-.23)
- jacket(body,ava,cloth)
- if(ava){
-  b.taper('#211b23',0,.55,-.027,.174,.047,.171,1.17)
-  b.taper('#211d27',0,.076,0,.332,.041,.252)
-  b.rail('#ac9169',0,.073,-.13,.053,.031,.008)
-  for(let i=0;i<=34;i++){
-   const y=.144+i*.011,z=-.137-.032*Math.exp(-(((y-.376)/.084)**2))+.012*Math.max(0,(y-.45)/.072)
-   b.box(i%2?'#af9380':'#342934',0,y,z,.009,.012,.007)
-  }
-  b.rail('#a18b6a',0,.482,-.145,.014,.03,.006)
- }else{
-  hood(body)
-  b.oval('#492526',0,.57,.032,.197,.056,.149,.15)
-  b.taper('#822e29',0,.544,-.017,.203,.052,.194,1.21)
-  for(let s of [-1,1]){
-   b.rail('#d6b19e',.048*s,.449,-.149,.006,.165,.008,.19)
-   b.rail(black,.048*s,.365,-.165,.008,.027,.012)
-  }
- }
- b.finish()
- const tail=faceAndHair(head,ava)
- head.scale.set(.818,.844,.834)
- const hips=group(rig),belt=group(hips),legs=[],arms=[]
- waist(belt,ava,pants)
+ helmet.oval('#243040',0,0,0,.275,.332,.31)
+ helmet.oval('#49596b',0,.069,.012,.295,.226,.324)
+ helmet.oval('#0a101b',0,.021,-.082,.293,.144,.21)
+ helmet.oval(color,0,.025,-.119,.257,.069,.145)
+ helmet.oval('#d1f8ff',0,.04,-.183,.11,.009,.013)
+ helmet.rail(color,0,.041,.168,.149,.038,.014)
+ for(const side of [-1,1])helmet.oval(black,.137*side,-.009,.012,.052,.109,.097)
+ helmet.finish()
+ const hips=group(rig),belt=group(hips),legs=[],arms=[],waist=shapes(belt)
+ waist.oval(pants,0,0,0,.364,.263,.228)
+ waist.taper(black,0,.077,0,.36,.067,.25)
+ waist.rail(steel,0,.077,-.123,.072,.049,.02)
+ waist.finish()
  for(let s of [-1,1]){
-  const thigh=group(hips,.088*s,.95),shin=group(thigh,0,-.455),l=shapes(shin)
-  trousers(thigh,shin,ava,s,pants)
+  const thigh=group(hips,.088*s,.95),shin=group(thigh,0,-.455),l=shapes(shin),leg=shapes(thigh)
+  contour(leg,pants,[[-.46,.066,.073],[-.361,.072,.081],[-.19,.085,.096],[-.06,.091,.107],[.041,.082,.095]],12,.026)
+  leg.oval(steel,0,-.43,-.052,.134,.159,.089)
+  leg.finish()
+  contour(l,pants,[[-.398,.054,.055],[-.284,.053,.057],[-.142,.071,.08,.016],[0,.064,.073],[.039,.06,.069]],12,.022)
   l.taper('#20232c',0,-.375,0,.092,.08,.105)
   const shoe=shapes(group(shin,0,-.408))
-  const suede=ava?'#514757':'#36323a'
+  const suede='#262c34'
   contour(shoe,suede,[[-.079,.061,.126,-.055],[-.062,.064,.139,-.06],[-.038,.063,.136,-.058],[-.024,.061,.11,-.036],[.002,.058,.084,-.016],[.022,.057,.062,.002],[.037,.054,.058,.007],[.039,.049,.052,.007]],18)
   contour(shoe,cream,[[-.09,.054,.131,-.06],[-.082,.067,.143,-.06],[-.064,.068,.147,-.059],[-.057,.066,.142,-.059]],18)
   for(let j=0;j<8;j++){
@@ -403,22 +335,22 @@ export function runner(scene,color,character=0,detailed=false){
   for(let j of [-1,1])shoe.box(cream,.06*j,-.032,-.049,.006,.014,.086,-.24)
   for(let i=0;i<4;i++)shoe.rail(cream,0,.021-i*.013,-.058-i*.024,.066,.005,.009)
   l.finish();legs.push({thigh,shin,foot:shoe.finish()})
-  arms.push(sleeve(rig,cloth,trim,color,s,ava))
+  arms.push(sleeve(rig,cloth,black,color,s))
  }
  const ring=mesh(root,new T.RingGeometry(.5,.56,28),flat('#9ffaff',{side:T.DoubleSide}),0,.02,0)
  ring.rotation.x=-half
  const shadow=mesh(root,new T.CircleGeometry(.4,16),flat('#191931',{transparent:true,opacity:.36,depthWrite:false}),0,.016,0)
  shadow.rotation.x=-half
- return {root,rig,body,head,tail,hips,belt,legs,arms,ring,shadow,detailed,tools:{},models:new Map(),phase:0,w}
+ return {root,rig,body,head,hips,belt,legs,arms,ring,shadow,tools:{},models:new Map(),phase:0,w}
 }
-function firstPersonGrip(g,id,character){
+function firstPersonGrip(g,id){
  const [left,right]=grips(id)
  for(const s of [-1,1]){
   const grip=vec(...(s===1?right:left))
   const palm=hand(g,s<0,s<0&&id!==4)
   palm.position.copy(grip)
   const b=shapes(group(g))
-  contour(b,character?scarlet:lilac,[[0,.073,.082],[.32,.072,.079],[.46,.064,.068],[.53,.071,.073],[.61,.055,.066],[.67,.061,.064],[.79,.049,.051],[.99,.04,.045]],16,.046)
+  contour(b,cloth,[[0,.073,.082],[.32,.072,.079],[.46,.064,.068],[.53,.071,.073],[.61,.055,.066],[.67,.061,.064],[.79,.049,.051],[.99,.04,.045]],16,.046)
   b.taper(glove,0,.87,0,.051*2,.25,.109,1.17)
   b.taper(steel,0,.789,0,.122,.056,.123)
   for(let j=0;j<3;j++)b.taper(black,0,.808+j*.018,0,.119,.009,.123)
@@ -528,12 +460,7 @@ export function useProgress(p){
 export function useHands(tool,p){
  usePose(tool.userData.action,p.item===1?'wrap':'sip',useProgress(p))
 }
-function heldGun(parent,detailed,id,skin){
- if(detailed&&id!==knife){
-  let model=weapon(id,skin,false)
-  parent.add(model)
-  return model
- }
+function heldGun(parent,id,skin){
  const g=group(parent),{box,rail,tube,finish}=shapes(g)
  if(id===knife){
   rail(black,0,0,0,.043,.04,.144)
@@ -639,7 +566,6 @@ export function pose(av,p,t,dt,fx={},motion=true){
  body.rotation.set(-.069-.052*stride-.089*drive-.133*heal+.13*drink-(hs?-.23:.61)*shock,
   -.47+.23*lift+cos(phase)*stride*(.081+.061*drive)+.39*slash,-.046*stride*sin(phase)+.085*heal)
  head.rotation.set(.07+.15*drive+pitch*.71+(hs?.48:-.22)*shock+.39*drink-.32*heal,.37-.26*lift,-.069)
- if(av.tail)av.tail.rotation.set(-.16-.35*stride+.17*stride*sin(phase*2)+.17*drink,0,.09*sin(phase)*stride+.04*sin(t*2.8))
  const forward=(p.vx*sin(p.yaw)-p.vz*cos(p.yaw))/Math.max(1,hypot(p.vx,p.vz))
  const lateral=(p.vx*cos(p.yaw)+p.vz*sin(p.yaw))/Math.max(1,hypot(p.vx,p.vz))
  legsInMotion(av,p,phase/(Math.PI*2),step,forward,lateral,fall,buckling)
@@ -649,7 +575,7 @@ export function pose(av,p,t,dt,fx={},motion=true){
  const key=p.weapon*10+(finishOf(p)??0)
  if(av.lastKey==null||!(p.drawTime>.115))av.lastKey=key
  const id=Math.floor(av.lastKey/10),blade=id===knife,pistol=id===4
- if(!av.models.has(av.lastKey))av.models.set(av.lastKey,heldGun(rig,av.detailed,id,av.lastKey%10))
+ if(!av.models.has(av.lastKey))av.models.set(av.lastKey,heldGun(rig,id,av.lastKey%10))
  const rifle=av.models.get(av.lastKey)
  for(const m of av.models.values())m.visible=m===rifle&&!action
  if(use){
@@ -668,7 +594,6 @@ export function pose(av,p,t,dt,fx={},motion=true){
  mount.copy(origins[1]);mount.x=.123-.017*stride*sin(phase)-.206*slash
  mount.y+=.074+.017*kick-.081*reload-.097*dip;mount.z-=.104
  rifle.position.set(0,0,pistol?-.441:blade?-.348:-.287+.044*kick).applyQuaternion(rifle.quaternion).add(mount)
- if(av.detailed)animateFinish(rifle,t,!motion)
  const [left,right]=blade?[[-.32,-.257,.06],[0,0,0]]:grips(id)
  const targets=[leftTarget.set(...left),rightTarget.set(...right)]
  for(let j=0;j<2;j++){
