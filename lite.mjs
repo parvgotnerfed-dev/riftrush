@@ -2,8 +2,29 @@ import {sprite} from './effects.mjs?v=12'
 // Lightweight CPU renderer for machines without WebGL 2.
 import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=12'
 import {dashMotion,sideways,gestures,cadence} from './camera.mjs?v=12'
-import {rifle,torso,strideFrame,itemSprite} from './bake.mjs?v=12'
+import {rifle,torso,strideFrame,itemSprite,aidSprite} from './bake.mjs?v=13'
 import {gear as guns,knife} from './arena.mjs?v=12'
+const skyMap=new Image()
+skyMap.src=new URL('./clouds.webp',import.meta.url).href
+const weather=[]
+function clouds(night){
+ if(!skyMap.naturalWidth)return
+ const id=+night
+ if(weather[id])return weather[id]
+ const el=document.createElement('canvas');el.width=1536;el.height=416
+ const c=el.getContext('2d')
+ c.drawImage(skyMap,0,0,1536,416)
+ const img=c.getImageData(0,0,1536,416),a=img.data
+ for(let i=0;i<a.length;i+=4){
+  const shade=Math.min(255,a[i+1]*255/Math.max(1,a[i]))
+  a[i+3]=(a[i]+a[i+2]*.28)*Math.min(1,Math.max(0,(381-Math.floor(i/6144))*.027))
+  a[i]=night?31+.13*shade:116+.55*shade
+  a[i+1]=night?27+.12*shade:147+.42*shade
+  a[i+2]=night?55+.19*shade:180+.32*shade
+ }
+ c.putImageData(img,0,0)
+ return weather[id]=el
+}
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
  setup(){this.cycles=new Map();this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
@@ -46,6 +67,19 @@ export class Lite{
   let horizon=y+f*tilt/a,gradient=c.createLinearGradient(0,0,0,h)
   gradient.addColorStop(0,night?'#111032':'#448bc8');gradient.addColorStop(.65,night?'#c57baa':'#fff4dd')
   c.fillStyle=gradient;c.fillRect(0,0,w,h)
+  const layer=clouds(night)
+  if(layer){
+   const size=Math.PI*2*f,scroll=((p.yaw/(2*Math.PI)+.75+(opt.motion?this.t*.00056:0))%1+1)%1
+   for(let i=-1;i<2;i++)c.drawImage(layer,x+(i-scroll)*size,horizon-size*.25,size,size*.265)
+  }
+  const sun=this.project(eye.x-74,eye.y+48,eye.z-47)
+  if(sun){
+   const [sx,sy]=sun,r=f*(night?.031:.016)
+   const halo=c.createRadialGradient(sx,sy,0,sx,sy,r*9)
+   halo.addColorStop(0,night?'#bce2ff99':'#fff5d9fa');halo.addColorStop(1,'#fff4c600')
+   c.fillStyle=halo;c.fillRect(sx-r*9,sy-r*9,r*18,r*18)
+   c.fillStyle='#fffdf2';c.beginPath();c.arc(sx,sy,r,0,Math.PI*2);c.fill()
+  }
   c.fillStyle=night?'#3c4358':snow?'#d9e7ef':'#c6b6a3';c.fillRect(0,horizon,w,h-horizon)
   let R=g.world.radius
   // Parallax ridges and distant observation towers
@@ -145,7 +179,7 @@ export class Lite{
    let pos=this.project(X,.75,Z)
    if(!g.kits[j]&&pos&&sight(g.world,p,{x:X,y:0,z:Z})){
     let [u,v]=pos,r=.36*f/(hypot(X-p.x,Z-p.z)||.1)
-    rect(u-r,v-r,2*r,2*r,'#29bb9e');rect(u-.24*r,v-r,.48*r,2*r,'white');rect(u-r,v-.24*r,2*r,.48*r,'white')
+    c.drawImage(aidSprite(),u-r*1.5,v-r*1.23,r*3,r*2.2)
    }
   }
   for(let b of g.bombs){let pos=this.project(b.x,b.y,b.z);if(pos){let r=clamp(.38*f/(dist(p,b)||.1),6,45);rect(pos[0]-r/2,pos[1]-r/2,r,r,'#343e32');rect(pos[0]-r/2,pos[1]-r/8,r,r/4,b.fuse%12<6?'#ff491d':'#ffe78d')}}

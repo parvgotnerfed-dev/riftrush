@@ -1,3 +1,5 @@
+import {coatGun} from './finishes.mjs?v=13'
+export {animateFinish} from './finishes.mjs?v=13'
 import {cadence} from './camera.mjs?v=12'
 import * as T from './engine.js'
 import {group,mesh,flat,builder} from './geometry.mjs?v=12'
@@ -19,13 +21,17 @@ function shapes(parent){
  return {...b,oval,taper,rail}
 }
 function blade(){
- const g=group(),{box,tube,put,finish}=builder(g)
- box(steel,.115,-.14,.077,.153,.164,.39,-.41,.45)
- box(black,.018,-.075,-.055,.14,.144,.18,-.25)
- box('#ff6938',.1,-.126,.07,.17,.177,.044,-.41,.45)
- for(let j=0;j<4;j++)box(steel,-.035,-.12+j*.032,-.099,.068,.028,.109)
+ const g=group(),{box,tube,put,finish,rail,oval}=shapes(g)
+ const palm=hand(g,false)
+ palm.position.set(-.009,-.061,-.08)
+ palm.rotation.x=-.33
+ const cuff=shapes(group(g))
+ contour(cuff,cloth,[[0,.09,.086],[.5,.076,.078],[.69,.068,.072],[.78,.07,.073],[.85,.057,.065],[1,.044,.051]],16,.026)
+ cuff.taper(glove,0,.85,0,.129,.15,.138)
+ cuff.taper('#945b36',0,.85,0,.13,.026,.139)
+ connect(cuff.finish(),vec(.23,-.29,.24),vec(.012,-.074,-.046))
  tube(black,0,-.056,-.077,.032,.259,10,-.33)
- box(silver,0,.063,-.116,.143,.019,.066,-.33)
+ oval(silver,0,.063,-.116,.143,.023,.066,-.33)
  // Faceted spear point with a bright edge and dark fuller.
  const geo=new T.CylinderGeometry(.001,.046,.323,4)
  geo.scale(1,1,.28)
@@ -171,7 +177,18 @@ export function weapon(id,skin=0,arms=true){
    for(let j=-1;j<2;j++)box(j===0?'#a4c187':edge,j*.012,.081,-.036,.006,.005,.002)
   }
  }
- // Inlaid anodized strips. Animate only this small batch of vertices.
+ // Continue the finish over the rear cap, optic frame and slide.
+ rail(metal,0,0,.008,width*1.018,top*1.99,.009)
+ if(scope){
+  const r=bolt?.055:.043
+  cylinder(metal,-.019,r+.001,.041,.127)
+  cylinder(metal,.021,r+.0026,.009,.127)
+  cylinder(metal,-.343,r+.0097,.086,.127)
+ }else if(!pistol&&!pump&&id!==5){
+  for(let s of [-1,1])rail(metal,s*.038,.108,-.085,.012,.058,.05)
+  rail(metal,0,.152,-.087,.045,.009,.047)
+ }else if(pistol)rail(metal,0,.024,-.092,.037,.008,.122)
+ // Fine inlays follow the contours of the housing.
  for(let s of [-1,1]){
   const n=pistol?9:20
   for(let j=0;j<n;j++){
@@ -179,32 +196,15 @@ export function weapon(id,skin=0,arms=true){
    const pattern=[0,j%3*.0015,sin(j*1.1)*.004,sin(j*.48)*.009,j%4*.002,(j%2)*.005][skin]
    box(trim,s*(side+.001),-.012+pattern,z,.003,skin===0?.003:.007,pistol?.014:.01,.18,0,0,true)
   }
-  box(trim,s*width*.28,.011,.012,.009,.003,.002,0,0,0,true)
+  box(trim,s*width*.28,.011,.013,.009,.003,.002,0,0,0,true)
  }
  if(scope)tube(trim,0,.127,.014,bolt?.056:.044,.004,16,half,0,0,bolt?.056:.044,true)
  if(!pistol)for(let j=0;j<9;j++)box(trim,-.015+.0037*j,.067,-.02,.0027,.002,.007,0,0,0,true)
  if(arms)firstPersonGrip(g,id)
  g.userData.end=-end-.006;g.userData.sight=pistol?.044:pump?.069:id===5?.143:.115
  finish()
- const paint=g.children.find(m=>m.material?.isMeshBasicMaterial)
- if(paint)g.userData.inlay={paint,base:new T.Color(trim),skin}
+ coatGun(g,skin,trim,metal)
  return g
-}
-export function animateFinish(model,t,reduced=false){
- const strip=model.userData.inlay
- if(!strip)return
- const {paint,base,skin}=strip,attr=paint.geometry.attributes,frame=Math.floor(t*25)
- if(strip.frame===frame||reduced&&strip.still)return
- strip.still=reduced
- strip.frame=frame
- const color=attr.color,position=attr.position
- for(let j=0;j<color.count;j++){
-  const z=position.getZ(j),phase=t*[2.1,2.8,4.2,1.7,2.4,3.3][skin]+z*(20+skin*3)
-  const intensity=reduced?.7:.35+.95*Math.pow(.5+.5*sin(phase),4)
-  const shine=reduced?0:Math.pow(.5+.5*cos(phase+1.2),14)*.22
-  color.setXYZ(j,base.r*intensity+shine,base.g*intensity+shine,base.b*intensity+shine)
- }
- color.needsUpdate=true
 }
 
 // Cross sections are in metres, from bottom to top. A shared ring of normals
@@ -359,21 +359,22 @@ function firstPersonGrip(g,id){
 }
 function gauze(lower){
  const b=shapes(group(lower))
- for(let i=0;i<5;i++)b.taper(i%2?'#cec6ae':bandage,0,(i-2)*.052,0,.149-i*.002,.077,.151-i*.002,1.012,0,(i%2?1:-1)*.044)
- for(let i=0;i<8;i++){
-  const a=i*Math.PI/4
-  for(let j of [0,1])b.box('#c33831',.074*sin(a),0,.074*cos(a),j?.011:.039,j?.14:.039,.006,0,a)
+ for(let i=0;i<9;i++){
+  const y=(i-4)*.03,r=.067-i*.00084
+  b.tube(i%2?'#e0d3b9':bandage,0,y,0,r,.047,26,0,0,(i%2?1:-1)*.048,r+.0014)
+  b.tube('#c9b99f',0,y-.018,0,r+.001,.004,26,0,0,(i%2?1:-1)*.048)
  }
+ for(let i=0;i<3;i++)b.tube('#9c403c',0,.058+i*.012,0,.063,.007,26,0,0,.04)
  return b.finish()
 }
 function object(kind){
  const m=group(),b=shapes(m)
  if(kind==='wrap'){
-  b.tube(bandage,0,0,0,.039,.071,16,half)
-  b.tube('#b1a58a',0,0,0,.026,.073,16,half)
-  b.tube('#564a3a',0,0,0,.014,.075,16,half)
-  b.box('#d74434',0,0,.039,.033,.009,.003)
-  b.box('#d74434',0,0,.039,.009,.033,.003)
+  b.tube(bandage,0,0,0,.039,.071,32,half)
+  for(let i=0;i<6;i++)b.tube(i%2?'#e7d6b9':'#d6c4a8',0,0,0,.038-i*.004,.072+i*.00033,32,half)
+  b.tube('#78614c',0,0,0,.015,.075,28,half)
+  b.tube('#342d25',0,0,0,.012,.076,28,half)
+  for(const z of [-.026,.026])b.tube('#a44538',0,0,z,.0395,.003,32,half)
  }else if(kind==='sip'){
   b.tube('#195a8d',0,0,0,.038,.141,24)
   for(let s of [-1,1]){

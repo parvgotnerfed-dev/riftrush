@@ -274,3 +274,13 @@ select{color-scheme:dark}option{background:#1d2734}
  .modes .formats .pick{font-size:13px;min-height:33px;padding:6px 1px}
  .gun canvas{height:33px}
 }
+#finishView{background:radial-gradient(ellipse at 50% 84%,#9ab4d32d,transparent 73%),#10162573;border-radius:12px;border:1px solid #ffffff19;margin:5px 0 9px}
+#finishView canvas{display:block;width:100%;height:clamp(80px,15vh,130px);object-fit:contain;filter:drop-shadow(0 7px 5px #0006)}
+.identity{padding-top:18px;border-top:1px solid #ffffff26;margin-top:16px;display:grid;justify-items:center;gap:10px;text-align:center}
+.identity p{font-size:14px;margin:0}
+@media(prefers-reduced-motion:reduce){.finishes .selected .paint{animation:none}}
+.finishes .choice>span{display:grid;width:100%;gap:4px;justify-items:center;line-height:1.12}
+.finishes .choice .paint{display:block;height:16px;background:linear-gradient(115deg,transparent 25%,#ffffff99 48%,transparent 67%),linear-gradient(var(--tilt),var(--base),var(--paint));background-size:200% 100%,100% 100%}
+.finishes .choice small{display:block}
+.slots small,.gun small{display:block}
+#finishView canvas{height:clamp(100px,17vh,140px)}

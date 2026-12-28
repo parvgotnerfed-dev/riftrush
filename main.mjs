@@ -1,28 +1,41 @@
+import {googleClientId,showSignIn,signOut} from './identity.mjs?v=13'
 import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=12'
-import {mountTouch} from './mobile.mjs?v=12'
+import {mountTouch} from './mobile.mjs?v=13'
 import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=12'
 import {cadence,sideways} from './camera.mjs?v=12'
 import {start,step} from './match.mjs?v=12'
 import {Room,clean} from './rooms.mjs?v=12'
 import {Sound} from './audio.mjs?v=12'
 import {Hud,board} from './hud.mjs?v=12'
-import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=12'
+import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=13'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
-const person={name:'Runner',kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored('profile')}
+let slotKey='profile'
+const person={}
+function readProfile(key){
+ slotKey=key
+ for(const field of Object.keys(person))delete person[field]
+ Object.assign(person,{name:'Runner',kit:0,skin:0,optic:0,xp:0,matches:0,wins:0,kills:0,hs:0,best:0,deaths:0,...stored(key)})
 person.name=clean(person.name)
 delete person.character
 Object.assign(person,weapons(person))
 initCareer(person)
+}
+readProfile(slotKey)
+function switchProfile(key){
+ if(screenName!=='profile'||g||room)return
+ save();readProfile(key);title();show('')
+ toast(key==='profile'?'Back to guest':'Google profile active on this device')
+}
 let editSlot="kit",tally=[]
 const opt={touch:matchMedia('(pointer: coarse)').matches,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,sens:92,music:false,volume:72,muted:false,assist:true,vibrate:true,fov:76,auto:true,fps:false,...stored('options')}
 delete opt.third
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=12').catch(()=>null)
-function save(){try{for(let [k,v] of Object.entries({profile:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
+let viewModule=import('./view.mjs?v=13').catch(()=>null)
+function save(){try{for(let [k,v] of Object.entries({[slotKey]:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
 function title(){
@@ -35,7 +48,14 @@ $('pause').innerHTML=icon('pause')
 function show(k,html,keep=false){
  let y=keep?sheet.scrollTop:0
  sheet.classList.toggle('updating',keep);screenName=k;sheet.hidden=!k;sheet.innerHTML=html||'';sheet.scrollTop=y
- if(k==='loadout')import('./bake.mjs?v=12').then(m=>m.previews(sheet,person)).catch(()=>{})
+ if(k==='loadout'){
+  import('./bake.mjs?v=13').then(m=>m.previews(sheet,person)).catch(()=>{})
+  previewSkin()
+ }
+}
+function previewSkin(n){
+ const el=$('finishView'),w=editSlot==='pistol'?4:person[editSlot]
+ import('./display.mjs?v=13').then(m=>m.preview(el,w,n??person.finishes[w],opt.motion)).catch(()=>{})
 }
 function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
@@ -136,7 +156,16 @@ function click(action){
  let [k,val]=action.split(':'),n=Number(val)
  switch(k){
  case 'back':back();break
- case 'profile':show(k,panel('Callsign','<label>Player name</label><input id="name" maxlength="14" autocomplete="off" value="'+person.name+'">'+actions(btn('career','Career','alt','cup'),btn('save','Save','primary'))));$('name').select();break
+ case 'logout':signOut();switchProfile('profile');break
+ case 'profile':{
+  const signed=slotKey!=='profile'
+  const account=!googleClientId?'':signed?
+   '<div class="identity"><p>Signed in with Google · Saved on this device</p>'+btn('logout','Sign out','alt')+'</div>':
+   '<div class="identity"><div id="signIn"></div><p>Google uses a separate career on this device. Sign in again after a refresh. Guest progress stays here.</p></div>'
+  show(k,panel('Callsign','<label>Player name</label><input id="name" maxlength="14" autocomplete="off" value="'+person.name+'">'+actions(btn('career','Career','alt','cup'),btn('save','Save','primary'))+account))
+  if(googleClientId&&!signed)showSignIn($('signIn'),switchProfile)
+  $('name').select();break
+ }
  case 'save':person.name=clean($('name').value);save();title();show('');break
  case 'solo':case 'host':
   hostSetup=k==='host';config.size=hostSetup?0:offlineSize
@@ -171,7 +200,7 @@ function click(action){
  case 'kit':case 'skin':case 'optic':
   if(k==='skin'){
    const w=editSlot==='pistol'?4:person[editSlot]
-   if(!unlocked(person,w,n))return toast('Earn '+(thresholds[n]-person.mastery[w])+' more mastery with the '+guns[w].name+'.')
+   if(!unlocked(person,w,n)){previewSkin(n);return toast('Earn '+(thresholds[n]-person.mastery[w])+' more mastery with the '+guns[w].name+'.')}
    person.finishes[w]=n;show('loadout',loadout(person,editSlot),true);save();break
   }
   if(k==='kit'){
@@ -367,7 +396,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=12');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=13');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1

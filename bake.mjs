@@ -1,6 +1,7 @@
+import {aidStation} from './supplies.mjs?v=13'
 // Rasterize the actual 3D models once per pose when WebGL is unavailable.
 import {finishOf} from './arena.mjs?v=12'
-import {weapon,runner,pose,prop,useHands} from './models.mjs?v=12'
+import {weapon,runner,pose,prop,useHands} from './models.mjs?v=13'
 import {Group,Vector3} from './engine.js'
 function raster(g,w,h,f,originX,originY){
  const el=document.createElement('canvas');el.width=w;el.height=h
@@ -136,4 +137,12 @@ export function previews(sheet,person){
   })
   el.getContext('2d').drawImage(pic,0,0)
  }
+}
+
+export function aidSprite(){
+ return cached('aid',()=>{
+  const bag=aidStation().children[1]
+  bag.position.set(0,0,-3);bag.rotation.set(.13,-.24,0)
+  return raster(bag,262,192,720,131,108)
+ })
 }

@@ -61,7 +61,7 @@ export function loadout(person,slot){
  const slots='<div class="row slots">'+['kit','second','pistol'].map((k,j)=>btn('slot:'+k,'<small>'+(j===2?'3 · Pistol':'Weapon '+(j+1))+'</small>'+guns[j===2?4:person[k]].name,'choice '+(slot===k?'selected':''))).join('')+'</div>'
  const grid='<div class="weapons '+(sidearm?'sidearm':'')+'">'+(sidearm?[4]:primaries).map(id=>'<button data-do="kit:'+id+'" class="choice gun '+(id===w?'selected':'')+'">'+'<canvas data-model="'+id+'" width="300" height="96"></canvas>'+guns[id].name+'<small>'+guns[id].type+'</small></button>').join('')+(sidearm?'':'<div class="choice gun bladeInfo">'+icon('knife')+'Knife<small>Slot 4 · +19% speed</small></div>')+'</div>'
  const stats='<p class="brief">'+gun.name+' &nbsp; / &nbsp; '+gun.dmg+(gun.pellets>1?' × '+gun.pellets:'')+' damage · '+gun.mag+' rounds · '+gun.reload+'s reload · '+gun.range+'m optimal</p>'
- const finishes='<label>'+gun.name+' · '+person.mastery[w]+' mastery &nbsp; / &nbsp; '+countSkins(person)+' of 48 skins</label><div class="finishes">'+paints[w].map((c,j)=>{
+ const finishes='<label>'+gun.name+' · '+person.mastery[w]+' mastery &nbsp; / &nbsp; '+countSkins(person)+' of 48 skins</label><div id="finishView" role="img" hidden></div><div class="finishes">'+paints[w].map((c,j)=>{
   const lock=!unlocked(person,w,j)
   return btn('skin:'+j,'<i class="paint" style="--base:'+receiver[j]+';--paint:'+c+';--tilt:'+(40+15*j+w)+'deg"></i>'+skins[j]+'<small>'+(lock?thresholds[j]+' mastery':j===selected?'Equipped':'Available')+'</small>','choice '+(lock?'locked ':'')+(j===selected?'selected':''),'','aria-pressed="'+(j===selected)+'"')
  }).join('')+'</div><p class="brief">Earn 1 mastery per elimination with this gun, plus 1 for a headshot. Finish the match to keep it.</p>'

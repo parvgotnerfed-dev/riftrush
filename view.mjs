@@ -1,7 +1,9 @@
+import {atmosphere} from './atmosphere.mjs?v=13'
+import {aidStation} from './supplies.mjs?v=13'
 import {sprite} from './effects.mjs?v=12'
 import * as T from './engine.js'
 import {group,mesh,flat,builder} from './geometry.mjs?v=12'
-import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=12'
+import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=13'
 export {weapon,runner}
 import {dashMotion,sideways,gestures} from './camera.mjs?v=12'
 import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=12'
@@ -60,32 +62,50 @@ function deck(world,pal,mobile){
   c.globalAlpha=.42;c.fillStyle=pal.shadow;c.fill()
  })
 }
+// Overlapping ridgelines with erosion gullies, strata and a snow line.
+function ridges(put,ice,mobile,id){
+ const n=mobile?220:416,rows=mobile?7:12
+ const rnd=rng(379+id)
+ for(let layer=0;layer<2;layer++){
+  let pts=[]
+  for(let i=0;i<n;i++){
+   const a=i*TAU/n,k=a+layer*3.2+id
+   const skyline=sin(7*k)+.67*cos(13*k)+.44*sin(21*k)+.23*sin(49*k)+.14*cos(95*k)
+   const h=18+layer*14+(ice?12:7)*skyline+rnd()*3
+   for(let j=0;j<=rows;j++){
+    const t=j/rows,step=ice?t:Math.pow(t,1.8)
+    const r=111+layer*38+step*26+4*sin(k*25+1.8*t)+3*cos(k*11-.3*t)+rnd()*1.6
+    pts.push([sin(a)*r,t*h-3+rnd()*1.55,cos(a)*r])
+   }
+  }
+  const stone=[[],[],[],[]]
+  for(let i=0;i<n;i++)for(let j=0;j<rows;j++){
+   const a=i*(rows+1)+j,b=((i+1)%n)*(rows+1)+j
+   const zone=ice&&pts[a+1][1]>18+layer*9+3*sin(i*.39)?3:j===rows-2?1:j===rows-4?2:0
+   stone[zone].push(...pts[a],...pts[a+1],...pts[b],...pts[b],...pts[a+1],...pts[b+1])
+  }
+  stone.forEach((vertices,i)=>{
+   if(!vertices.length)return
+   const geo=new T.BufferGeometry()
+   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(vertices),3))
+   geo.computeVertexNormals()
+   put(geo,(ice?['#60788f','#71889c','#4d6378','#f5ffff']:['#99573e','#ab6647','#804333'])[i],0,0,0)
+  })
+ }
+}
 function scenery(scene,world,mobile){
  let m=world.id,R=world.radius,p=palettes[m%3],night=m===1,ice=m===2,rnd=rng(789+m),{box,tube,put,finish}=builder(scene,mobile?R*.9:0,night)
  scene.fog=new T.FogExp2(p.fog,night?.008:.0065)
  scene.background=new T.Color(p.haze)
- let sky=tex(16,512,(c,w,h)=>{
-  let g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#162449');g.addColorStop(.29,p.sky);g.addColorStop(.51,p.haze);g.addColorStop(1,p.haze);c.fillStyle=g;c.fillRect(0,0,w,h)
- })
- mesh(scene,new T.SphereGeometry(198,mobile?24:40,mobile?16:32),flat('white',{side:T.BackSide,map:sky,fog:false,depthWrite:false})).renderOrder=-5
- let sun=mesh(scene,new T.CircleGeometry(night?16:12,48),flat(night?'#ffeaff':'#fff7cf',{fog:false}),-114,65,-113)
- sun.lookAt(0,0,0)
+ const sky=atmosphere(scene,m)
  const floor=plane(scene,deck(world,p,mobile),R*2,R*2,0,0,0);floor.rotation.x=-Math.PI/2
- for(let i=0;i<92;i+=mobile?3:1){
+ if(!night)ridges(put,ice,mobile,m)
+ else for(let i=0;i<92;i+=mobile?3:1){
   let a=TAU*i/92,d=R*1.55+5+rnd()*24,x=sin(a)*d,z=cos(a)*d,h=6+rnd()*24,r=4+rnd()*9
-  if(night){
    box(p.rock,x,h/2,z,r,h,r)
    for(let j=0;j<8;j+=mobile?3:1)box(j%3?p.alt:p.trim,x,h*rnd(),z-Math.sign(z)*(r/2+.02),r*.84,.12,.12,0,0,0,true)
    box(p.dark,x,h,z,.17,7,.17)
-  }else{
-   let geo=new T.CylinderGeometry(ice?.05:r*.47,r,h,6,mobile?1:3),pts=geo.attributes.position
-   for(let j=0;j<pts.count;j++){let yy=pts.getY(j);pts.setX(j,pts.getX(j)+yy*.18);pts.setY(j,yy+1.6*sin(pts.getX(j)*.65)*cos(pts.getZ(j)))}
-   geo.computeVertexNormals();put(geo,i%3?p.rock:ice?'#6987a6':'#8e5141',x,h/2-3,z,0,a)
-   if(ice)tube('#f1ffff',x+h*.079,h*.8-2,z,.05,h*.4,6,0,a,0,r*.35)
-  }
- }
- if(!night)for(let j=0;j<42;j+=mobile?3:1){
-  let a=rnd()*TAU;box('#fffbeb',sin(a)*120,12+rnd()*24,cos(a)*120,6+rnd()*28,.26+rnd()*.7,2,0,a,0,true)
+
  }
  let signs=new Map()
  function sign(label,col,x,y,z,ang,w,h){
@@ -121,16 +141,28 @@ function scenery(scene,world,mobile){
    put(new T.CylinderGeometry(.035,.035,dir.length(),4).applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),dir.normalize())),black,c.x,c.y,c.z)
   }
  }
+ // Ease the exposed ends of cover without changing collision boundaries.
+ function cover(c,x,y,z,w,h,d,r){
+  const geo=new T.CylinderGeometry(1,1,h,16,1,false,Math.PI/16)
+  const v=geo.attributes.position
+  for(let i=0;i<v.count;i++){
+   const u=v.getX(i),a=v.getZ(i)
+   v.setX(i,Math.sign(u)*(w*.5-r)+u*r)
+   v.setZ(i,Math.sign(a)*(d*.5-r)+a*r)
+  }
+  geo.computeVertexNormals();put(geo,c,x,y,z)
+ }
  let idx=0
  for(let a of world.blocks){
   let {x,z,w,d,h,k}=a,col=(x+z>0?p.trim:p.alt),body=k==='cargo'?col:k==='case'?p.dark:p.body
-  box(body,x,h/2,z,w,h,d)
-  box(p.dark,x,.17,z,w+.05,.34,d+.05)
-  box(steel,x,h-.1,z,w+.08,.22,d+.08)
+  const edge=k==='edge'?box:cover
+  edge(body,x,h/2,z,w,h,d,k==='edge'?0:.14)
+  edge(p.dark,x,.17,z,w+.05,.34,d+.05,k==='edge'?0:.17)
+  edge(steel,x,h-.1,z,w+.08,.22,d+.08,k==='edge'?0:.18)
   if(k==='edge'){box(col,x,1,z,w+.02,.55,d+.02);continue}
   if(!mobile)for(let j of [-1,1])for(let l of [-1,1]){
-   box(steel,x+j*(w/2-.085),h/2,z+l*(d/2-.085),.235,h+.035,.235)
-   box(silver,x+j*(w/2-.085),h-.26,z+l*(d/2-.085),.245,.14,.245)
+   tube(steel,x+j*(w/2-.085),h/2,z+l*(d/2-.085),.147,h+.035,10)
+   tube(silver,x+j*(w/2-.085),h-.26,z+l*(d/2-.085),.156,.14,10)
   }
   for(let i=0;i<4;i++){
    let ang=i*TAU/4,u=sin(ang),v=cos(ang),len=i%2?d:w,wide=i%2?w:d
@@ -180,7 +212,7 @@ function scenery(scene,world,mobile){
  })
  scene.add(new T.HemisphereLight(night?'#eadfff':'#fffaff',night?'#9c83cb':'#ddcebf',night?1.62:1.98))
  let sunLight=new T.DirectionalLight(night?'#a6d9ff':'#fff1d6',night?2.3:2.18);sunLight.position.set(-.58,1,-.37);scene.add(sunLight)
- return p
+ return sky
 }
 
 function dispose(root){
@@ -210,7 +242,7 @@ export class View{
   this.mobile=!!opt.touch;this.lastKey=null
   if(this.scene)dispose(this.scene)
   this.scene=new T.Scene();this.avatars=new Map();this.fx=[];this.t=0;this.recoil=0;this.zoom=0;this.shake=0;this.walk=0;this.lean=0
-  this.slashTime=0;this.flashTime=0
+  this.slashTime=0;this.flashTime=0;this.charge=0
   this.flame=new T.PointLight('#ff8431',0,10)
   if(!this.mobile)this.scene.add(this.flame)
   this.sprites={}
@@ -223,22 +255,17 @@ export class View{
    })
   }
   const world=g.world
-  scenery(this.scene,world,this.mobile)
+  this.sky=scenery(this.scene,world,this.mobile)
+  const station=aidStation()
   this.kits=world.pads.map(([x,z])=>{
-   let base=group(this.scene,x,.06,z)
-   let pad=builder(group(base))
-   pad.tube('#214053',0,0,0,.84,.12,10)
-   pad.tube('#36f7c9',0,.082,0,.74,.05,10)
-   pad.finish()
-
-   let kit=group(base,0,.69,0),b=builder(kit)
-   b.box('#efffff',0,0,0,.76,.61,.36);b.box('#19ac94',0,0,0,.49,.14,.39);b.box('#19ac94',0,0,0,.14,.48,.39)
-   b.finish();return base
+   const base=station.clone()
+   base.position.set(x,.06,z);this.scene.add(base)
+   return base
   })
   this.ring=mesh(this.scene,new T.CylinderGeometry(3.6,3.6,.36,56,1,true),flat('#ffec94',{transparent:true,opacity:.65,side:T.DoubleSide}))
   this.ring.visible=g.config.mode===2
   this.orbs=Array.from({length:8},()=>{
-   let o=mesh(this.scene,new T.IcosahedronGeometry(.155,1),new T.MeshLambertMaterial({color:'#474939'}))
+   let o=mesh(this.scene,new T.SphereGeometry(.155,16,12),new T.MeshLambertMaterial({color:'#474939'}))
    mesh(o,new T.CylinderGeometry(.064,.081,.08,8),flat('#232a36'),0,.15,0)
    mesh(o,new T.CylinderGeometry(.158,.158,.052,12),flat('#ff5514'))
    return o
@@ -283,6 +310,7 @@ export class View{
    }
   }
   if(k==='kill'&&q){
+   if(a===id)this.charge=1
    const head=e[4],y=q.y+(head?1.71:1.19)
    this.burst(q.x,y,q.z,head?'#ffcf59':'#fa7840',head?23:15,head?5:3)
    if(head)this.puff('flash',q.x,y,q.z,.57,.105)
@@ -346,7 +374,8 @@ export class View{
    av.root.visible=true
    pose(av,q,t,dt,gestures(q),opt.motion)
   }
-  this.kits.forEach((k,j)=>{k.visible=!g.kits[j];k.children[1].rotation.y=t*1.7;k.children[1].position.y=.72+sin(t*3.2)*.12})
+  this.sky(cam,dt,opt.motion)
+  this.kits.forEach((k,j)=>{k.visible=!g.kits[j];k.children[1].rotation.y=opt.motion?t*.66:0;k.children[1].position.y=.64+(opt.motion?sin(t*2.1)*.058:0)})
   this.orbs.forEach((o,j)=>{let b=g.bombs[j];o.visible=!!b;if(b){o.position.set(b.x,b.y,b.z);o.rotation.x=b.fuse*.21;o.children[1].material.color.set(b.fuse%12<6?'#ff370a':'#ffed79')}})
   let [x,z]=g.world.zones[g.zone];this.ring.position.set(x,.18,z);this.ring.material.color.set(['#ff581d','#22dcff'][g.owner]||'#ffec94')
   this.dust.position.y=5-(t%8);this.dust.rotation.y=t*.017
@@ -366,7 +395,8 @@ export class View{
   else this.lastKey=key
   for(let [j,m] of this.weaponCache)m.visible=j===key
   const gun=this.weaponCache.get(key),f=this.zoom,rec=this.recoil
-  animateFinish(gun,t,!opt.motion)
+  this.charge=Math.max(0,this.charge-dt*.87)
+  animateFinish(gun,t,!opt.motion,rec,this.charge)
   const reload=p.reload?sin(Math.PI*p.reload/guns[p.weapon].reload):0
   const use=p.use?Math.min(1,Math.min(useProgress(p),1-useProgress(p))*7):0
   const dip=Math.max(use,act.swap,act.toss?sin(act.toss*Math.PI):0),sprint=rush*(1-f)
