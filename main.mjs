@@ -1,4 +1,4 @@
-import {googleClientId,showSignIn,signOut} from './identity.mjs?v=13'
+import {googleClientId,showSignIn,signOut} from './identity.mjs?v=14'
 import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=12'
 import {mountTouch} from './mobile.mjs?v=13'
 import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=12'

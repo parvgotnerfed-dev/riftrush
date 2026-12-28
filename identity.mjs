@@ -1,5 +1,5 @@
 // Public OAuth web client ID only. Leave empty for guest-only deployments.
-export const googleClientId=''
+export const googleClientId='631238683372-76sf2caagncicadp0hkt454n1bjvsg04.apps.googleusercontent.com'
 let api,session,nonce
 const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
 const json=s=>JSON.parse(new TextDecoder().decode(decode(s)))
