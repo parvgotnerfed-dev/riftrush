@@ -197,6 +197,8 @@ for(let map=0;map<4;map++){
 
 {
  const {paints}=await import('./arena.mjs')
+ // Importing the renderer preloads its cloud texture. No DOM in Node.
+ globalThis.Image??=class {}
  const {weapon}=await import('./view.mjs')
  assert.equal(new Set(paints.flat()).size,48)
  for(let w=0;w<=8;w++)for(let j=0;j<(w===8?1:6);j++){
@@ -232,12 +234,14 @@ for(let map=0;map<4;map++){
   assert(av.rig.rotation.x<-1.4)
  }
  for(let id=0;id<guns.length;id++){
-  const m=weapon(id,2),colors=m.userData.inlay.paint.geometry.attributes.color.array
+  const m=weapon(id,2),{uniforms,stripe}=m.userData.inlay
   animateFinish(m,1)
-  const before=colors.slice()
-  animateFinish(m,1.5);assert.notDeepEqual(before,colors)
-  animateFinish(m,2,true);const still=colors.slice()
-  animateFinish(m,4,true);assert.deepEqual(still,colors)
+  const before=stripe.material.color.clone()
+  animateFinish(m,1.5)
+  assert.equal(uniforms.clockTime.value,1.5);assert(!before.equals(stripe.material.color))
+  animateFinish(m,2,true);const still=stripe.material.color.clone()
+  animateFinish(m,4,true)
+  assert.equal(uniforms.clockTime.value,0);assert(still.equals(stripe.material.color))
  }
  console.log('Remote model, props, death pose and animated weapon finishes passed')
 }

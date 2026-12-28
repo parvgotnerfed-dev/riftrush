@@ -1,3 +1,4 @@
+import {packFrame,unpackFrame,packInputs,unpackInputs} from './packets.mjs?v=16'
 import {dt,weapons,move,angle,clamp} from './arena.mjs?v=12'
 import {snapshot,start} from './match.mjs?v=12'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -8,6 +9,24 @@ function profile(p,id){return {id,name:clean(p.name),...weapons(p),optic:integer
 const prefix='riftrush-v5-'
 function send(conn,msg){
  if(conn?.open)try{conn.send(msg)}catch{}
+}
+// Negotiate the same free stream on the existing PeerJS connection. Using
+// negotiated:true keeps the PeerJS datachannel handler on the reliable stream.
+function movementChannel(c,receive){
+ try{
+  const channel=c.peerConnection.createDataChannel('movement',{negotiated:true,id:2,ordered:false,maxRetransmits:0})
+  channel.binaryType='arraybuffer'
+  channel.onmessage=e=>receive(e.data)
+  return channel
+ }catch{return null}
+}
+function latest(c,channel,data){
+ // Under congestion, skip replaceable updates instead of growing a send queue.
+ if(channel?.readyState==='open'){
+  if(channel.bufferedAmount>data.byteLength*2)return
+  try{channel.send(data);return}catch{}
+ }
+ if(!(c.dataChannel?.bufferedAmount>4096))send(c,{t:'packet',data})
 }
 function input(i,rtt){
  return {seq:integer(i.seq,100000),x:safe(i.x,1),z:safe(i.z,1),yaw:angle(safe(i.yaw,10000)),pitch:safe(i.pitch,1.42),
@@ -31,7 +50,11 @@ export class Room{
     c.on('iceStateChanged',state=>{
      if(!this.live&&!this.closed&&state==='checking')this.cb.stage('Checking network route…')
     })
-    c.on('open',()=>{this.cb.stage('Joining roster…');send(c,{t:'hello',person:profile(person,0)})})
+    c.on('open',()=>{
+     this.cb.stage('Joining roster…')
+     this.channel=movementChannel(c,data=>this.frame(data))
+     send(c,{t:'hello',person:profile(person,0),protocol:1,fast:!!this.channel})
+    })
     c.on('data',m=>this.receive(m))
     c.on('close',()=>this.fail('The host closed the room.'))
     c.on('error',()=>this.fail('Connection to the host was lost.'))
@@ -51,17 +74,15 @@ export class Room{
      this.links.set(id,link);let runner=profile(m.person,id)
      if(this.roster.some(r=>r.name===runner.name))runner.name=runner.name.slice(0,10)+' '+(id+1)
      this.roster.push(runner)
-     send(c,{t:'welcome',id});this.lobby();return
+     link.packed=m.protocol===1
+     if(link.packed&&m.fast)link.channel=movementChannel(c,data=>this.commands(id,link,data))
+     send(c,{t:'welcome',id,protocol:link.packed?1:0,fast:!!link.channel});this.lobby();return
     }
-    if(m.t==='input'&&m.round===this.round&&this.active&&Array.isArray(m.batch)){
-     for(let raw of m.batch.slice(0,8)){
-      if(!raw)continue
-      let i=input(raw,link.rtt)
-      if(i.seq>(link.last||0)){link.queue.push(i);link.last=i.seq}
-     }
-     if(link.queue.length>16)link.queue.splice(0,link.queue.length-8)
+    if(m.t==='input'&&m.round===this.round&&!link.packed&&Array.isArray(m.batch))this.enqueue(link,m.batch)
+    if(m.t==='packet'&&link.packed)this.commands(id,link,m.data)
+    if(m.t==='pong'&&Number.isFinite(m.time)&&m.time===link.ping){
+     link.rtt=Math.round(performance.now()-m.time);send(c,{t:'latency',ms:link.rtt})
     }
-    if(m.t==='pong'&&m.time===link.ping){link.rtt=Math.round(performance.now()-m.time);send(c,{t:'latency',ms:link.rtt})}
    })
    let drop=()=>{
     if(!this.links.delete(id)||this.closed)return
@@ -81,35 +102,64 @@ export class Room{
  lobby(){this.all({t:'lobby',roster:this.roster,config:this.config});this.cb.lobby()}
  launch(){
   this.round++;this.active=true
-  for(let l of this.links.values()){l.queue=[];l.last=0}
+  for(let l of this.links.values()){l.queue=[];l.last=0;l.missing=0;l.visual=null}
   let g=start(this.config,this.roster)
   this.all({t:'start',config:this.config,roster:this.roster,round:this.round,state:snapshot(g)})
   this.cb.begin(g)
  }
- command(p){
-  let l=this.links.get(p.id)
-  if(!l)return null
-  // Recover a lost simulation tick without teleporting through walls.
-  if(l.queue.length>4&&p.hp){
-   const i=l.queue.shift(),before=p.dash
-   move(this.game.world,p,i)
-   if(p.dash>before)this.game.events.push(['dash',p.id])
-   const next=l.queue[0]
-   if(!(next.act&8))next.slot=i.slot
-   next.act|=i.act&124
-  }
-  return l.queue.shift()
+ commands(id,link,data){
+  if(!this.active||this.closed||this.links.get(id)!==link)return
+  const p=this.game.players.find(q=>q.id===id)
+  if(!p)return
+  const batch=unpackInputs(data,this.round,p.life,link.last)
+  if(batch)this.enqueue(link,batch,p.life)
  }
- sync(g,events){
-  if(g.tick%60===0)for(let l of this.links.values()){l.ping=performance.now();send(l.c,{t:'ping',time:l.ping})}
-  if(g.tick%3!==0&&!g.over)return false
-  let state=snapshot(g)
-  // Keep exact contact coordinates. Rounding into a wall can eject a guest sideways.
-  state.players=g.players.map(q=>Object.fromEntries(Object.entries(q).map(([k,v])=>[k,typeof v==='number'&&k!=='x'&&k!=='z'?Math.round(v*1000)/1000:v])))
-  for(let {c} of this.links.values()){
-   if(c.dataChannel?.bufferedAmount>32000&&!g.over){
-    if(events.length)send(c,{t:'fx',round:this.round,events})
-   }else send(c,{t:'state',round:this.round,state,events})
+ enqueue(link,batch,life){
+  if(!this.active)return
+  for(const raw of batch.slice(0,8)){
+   if(!raw||!Number.isInteger(raw.seq)||raw.seq<=link.last)continue
+   const i=input(raw,link.rtt)
+   if(i.seq<=link.last)continue
+   if(life!==undefined){i.view=raw.view;i.life=life}
+   link.queue.push(i);link.last=i.seq
+  }
+  if(link.queue.length>12)link.queue.splice(0,link.queue.length-8)
+ }
+ command(p){
+  const l=this.links.get(p.id)
+  if(!l)return null
+  const q=l.queue
+  while(q.length&&q[0].life!==undefined&&q[0].life!==p.life)q.shift()
+  if(!q.length){l.missing=(l.missing||0)+1;return null}
+  l.missing=0
+  // Catch up at most one extra movement step. Never swallow a tap or a
+  // one-shot action by folding it into the following command.
+  if(q.length>3&&p.hp&&!q[0].act&&(!q[0].fire||q[1].fire))move(this.game.world,p,q.shift())
+  const i=q.shift()
+  if(i.view!==undefined){
+   // Rewind to the frame actually aimed at, within the combat history limit.
+   const cap=Math.min(12,Math.ceil(l.rtt*.06)+7)
+   i.rewind=clamp(this.game.tick-1-i.view,0,cap)
+  }
+  return i
+ }
+ sync(g,events,skipFrame=false){
+  if(g.tick%60===0)for(const l of this.links.values()){l.ping=performance.now();send(l.c,{t:'ping',time:l.ping})}
+  const round=this.round
+  let data,legacy
+  for(const l of this.links.values()){
+   const c=l.c
+   if(g.over){
+    send(c,{t:'state',round,state:snapshot(g),events})
+    continue
+   }
+   if(l.packed){
+    if(events.length)send(c,{t:'fx',round,events})
+    if(!skipFrame&&g.tick%2===0)latest(c,l.channel,data??=packFrame(g,round))
+   }else if(g.tick%3===0&&!(c.dataChannel?.bufferedAmount>12000)){
+    // Friends with a cached copy can still join.
+    send(c,{t:'state',round,state:legacy??=snapshot(g),events})
+   }else if(events.length)send(c,{t:'fx',round,events})
   }
   if(g.over)this.active=false
   return true
@@ -117,53 +167,119 @@ export class Room{
  predict(p,i){
   this.pending.push(i);this.batch.push(i)
   if(p.hp)move(this.game.world,p,i)
-  if(this.batch.length>=2||i.act||i.fire&&!this.held){
-   send(this.server,{t:'input',round:this.round,batch:this.batch});this.batch=[]
+  if(this.batch.length>=2||i.act||i.fire!==this.held){
+   if(this.packed)latest(this.server,this.channel,packInputs(this.round,p.life,this.pending,Math.round(this.clock)))
+   else send(this.server,{t:'input',round:this.round,batch:this.batch})
+   this.batch=[]
   }
   this.held=i.fire
   if(this.pending.length>120)this.pending.shift()
  }
+ frame(data){
+  if(!this.active||this.closed||!this.packed)return
+  const state=unpackFrame(data,this.game,this.round)
+  if(state)this.apply(state)
+ }
  receive(m){
   if(this.closed||!m)return
-  if(m.t==='welcome'){this.id=m.id;clearTimeout(this.timer);this.live=true}
+  if(m.t==='welcome'){
+   this.id=m.id;clearTimeout(this.timer);this.live=true;this.packed=m.protocol===1
+   if(!m.fast){this.channel?.close();this.channel=null}
+  }
   if(m.t==='reject')return this.fail(m.msg)
   if(m.t==='lobby'){this.roster=m.roster.map(p=>profile(p,p.id));this.config=m.config;this.cb.lobby()}
   if(m.t==='ping')send(this.server,{t:'pong',time:m.time})
   if(m.t==='latency')this.rtt=m.ms
   if(m.t==='start'){
    this.round=m.round;this.active=true;this.pending=[];this.batch=[];this.frames=[];this.roster=m.roster
-   m.state.players.forEach(p=>p.name=clean(p.name));this.game=Object.assign(start(m.config,m.roster),m.state);this.cb.begin(this.game);this.clock=m.state.tick
+   this.held=false;this.jitter=0;this.arrival=null;this.correction=null
+   m.state.players.forEach(p=>p.name=clean(p.name))
+   this.game=Object.assign(start(m.config,m.roster),m.state)
+   this.clock=m.state.tick-3;this.cb.begin(this.game)
   }
-  if(m.round!==this.round||!this.active)return
+  if(!this.active)return
+  if(m.t==='packet')return this.frame(m.data)
+  if(m.round!==this.round)return
   if(m.t==='fx')this.cb.events(m.events)
   if(m.t==='state'){
-   let g=this.game,prev=g.players.find(p=>p.id===this.id),p=m.state.players.find(p=>p.id===this.id)
-   if(!p)return
-   this.pending=this.pending.filter(i=>i.seq>p.ack)
-   if(prev.life!==p.life){this.pending=[];this.batch=[]}
-   if(p.hp&&m.state.tick>=0)for(let i of this.pending)move(g.world,p,i)
-   m.state.players.forEach(p=>p.name=clean(p.name));Object.assign(g,m.state);this.frames.push({tick:g.tick,players:g.players.map(q=>({...q}))})
-   if(this.frames.length>9)this.frames.shift()
-   if(Math.abs(this.clock-g.tick)>15)this.clock=g.tick-5
+   if(!m.state.over&&m.state.tick<=this.game.tick)return
+   m.state.players.forEach(p=>p.name=clean(p.name))
+   this.apply(m.state)
    this.cb.events(m.events)
-   if(g.over){this.active=false;this.cb.end()}
+   if(m.state.over){this.active=false;this.cb.end()}
   }
  }
+ apply(state){
+  const g=this.game,prev=g.players.find(p=>p.id===this.id),p=state.players.find(p=>p.id===this.id)
+  if(!p)return
+  while(this.pending.length&&this.pending[0].seq<=p.ack)this.pending.shift()
+  if(prev.life!==p.life||state.over){this.pending=[];this.batch=[];this.correction=null}
+  if(p.hp&&state.tick>=0)for(const i of this.pending)move(g.world,p,i)
+  if(p.hp&&prev.hp&&prev.life===p.life&&!state.over){
+   // Keep simulation exact. Decay small reconciliation errors on the camera only.
+   const c=this.correction,x=prev.x-p.x+(c?.x||0),y=prev.y-p.y+(c?.y||0),z=prev.z-p.z+(c?.z||0)
+   const d=x*x+y*y+z*z
+   this.correction=d>.000001&&d<.36?{x,y,z}:null
+  }else this.correction=null
+  const now=performance.now(),gap=state.tick-g.tick
+  if(this.arrival!=null){
+   const deviation=Math.abs((now-this.arrival)*.06-gap)
+   this.jitter+=.12*(Math.min(8,deviation)-this.jitter)
+  }else this.jitter=0
+  this.arrival=now
+  Object.assign(g,state)
+  if(g.tick-this.clock>15||this.clock-g.tick>5){this.frames=[];this.clock=g.tick-3}
+  const players=g.players.map(({id,life,x,y,z,vx,vz,yaw,pitch})=>({id,life,x,y,z,vx,vz,yaw,pitch}))
+  this.frames.push({tick:g.tick,players})
+  if(this.frames.length>9)this.frames.shift()
+ }
+ // Smooth short input gaps in the host's view only. Never move a hitbox,
+ // award a pickup or continue firing based on an estimated input.
+ hostView(g,seconds){
+  const blend=1-Math.exp(-seconds*25)
+  const players=g.players.map(p=>{
+   const l=this.links.get(p.id)
+   if(!l)return p
+   const last=l.visual
+   if(!last||last.life!==p.life||!p.hp||p.burst||l.missing>3){
+    l.visual={life:p.life,x:p.x,y:p.y,z:p.z}
+    return p
+   }
+   const v={...p}
+   for(const k of ['x','y','z']){
+    const estimate=last[k]+p['v'+k]*seconds
+    v[k]=p[k]+clamp((estimate-p[k])*(1-blend),-.16,.16)
+   }
+   l.visual=v
+   return v
+  })
+  return {...g,players}
+ }
+ camera(p,seconds){
+  const c=this.correction
+  if(!c||!p.hp)return p
+  const fade=Math.exp(-seconds*22)
+  c.x*=fade;c.y*=fade;c.z*=fade
+  if(c.x*c.x+c.y*c.y+c.z*c.z<.000001)this.correction=null
+  return {...p,x:p.x+c.x,y:p.y+c.y,z:p.z+c.z}
+ }
  interpolate(seconds){
-  let g=this.game,frames=this.frames
+  const g=this.game,frames=this.frames
   if(frames.length<2)return
-  this.clock+=seconds*60*clamp(1+(g.tick-5-this.clock)*.045,.83,1.16)
+  // Keep a short buffer on clean links, and absorb jitter on variable links.
+  const delay=this.packed?clamp(2.5+this.jitter*1.6,2.5,7):5
+  this.clock+=seconds*60*clamp(1+(g.tick-delay-this.clock)*.05,.85,1.15)
   this.clock=Math.min(g.tick+3,this.clock)
   let k=frames.findIndex(f=>f.tick>=this.clock)
   if(k<0)k=frames.length-1
-  let b=frames[k],a=frames[Math.max(0,k-1)],f=clamp((this.clock-a.tick)/(b.tick-a.tick||1),0,1)
-  for(let p of g.players){
-   if(p.id===this.id)continue
-   let x=a.players.find(q=>q.id===p.id),y=b.players.find(q=>q.id===p.id)
+  const b=frames[k],a=frames[Math.max(0,k-1)],f=clamp((this.clock-a.tick)/(b.tick-a.tick||1),0,1)
+  for(const p of g.players){
+   if(p.id===this.id||!p.hp)continue
+   const x=a.players.find(q=>q.id===p.id),y=b.players.find(q=>q.id===p.id)
    if(!x||!y||p.life!==x.life||p.life!==y.life)continue
-   for(let v of ['x','y','z','pitch'])p[v]=x[v]+(y[v]-x[v])*f
+   for(const v of ['x','y','z','pitch'])p[v]=x[v]+(y[v]-x[v])*f
    p.yaw=x.yaw+angle(y.yaw-x.yaw)*f
-   let extra=clamp(this.clock-b.tick,0,3)*dt
+   const extra=clamp(this.clock-b.tick,0,3)*dt
    p.x+=y.vx*extra;p.z+=y.vz*extra
   }
  }

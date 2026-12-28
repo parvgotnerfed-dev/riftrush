@@ -5,7 +5,7 @@ import {mountTouch} from './mobile.mjs?v=13'
 import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=12'
 import {cadence,sideways} from './camera.mjs?v=12'
 import {start,step} from './match.mjs?v=12'
-import {Room,clean} from './rooms.mjs?v=12'
+import {Room,clean} from './rooms.mjs?v=16'
 import {Sound} from './audio.mjs?v=12'
 import {Hud,board} from './hud.mjs?v=15'
 import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=13'
@@ -236,7 +236,7 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&e.target.closest('button')&&!e.target.closest('button').contains(e.relatedTarget))audio.play('hover')})
 document.addEventListener('input',e=>{let o=e.target,k=o.dataset.opt;if(k){opt[k]=+o.value;o.parentNode.querySelector('b').textContent=o.value;if(k==='volume'){opt.muted=false;audio.volume();sheet.querySelector('[data-do=volume] span').textContent='Mute'}save()}})
-let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,rightHeld=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,networkEvents=[],lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
+let keys=new Set(),controls=empty(),seq=0,joy={x:0,z:0},pointers=new Map(),mouse=false,rightHeld=false,clickShot=false,lastLife=0,acc=0,prev=0,fps=60,lastShot=0,lastCount=-10,stepAt={},lowAt=0,wasLocked=false
 function clearInput(){
  let y=controls.yaw,v=controls.pitch
  keys.clear();controls=empty();controls.yaw=y;controls.pitch=v;joy={x:0,z:0};mouse=rightHeld=clickShot=false;pointers.clear()
@@ -406,7 +406,7 @@ async function begin(game){
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1
  clearInput();touchUI();lastLife=own().life;controls.yaw=own().yaw;controls.pitch=own().pitch
- lastCount=-10;lastShot=lowAt=0;seq=0;networkEvents=[];stepAt={};hud.reset();hudTime=0;acc=0;prev=performance.now()
+ lastCount=-10;lastShot=lowAt=0;seq=0;stepAt={};hud.reset();hudTime=0;acc=0;prev=performance.now()
  show('');home.hidden=true;loading=false;document.body.classList.add('running')
  if(opt.touch&&innerHeight>innerWidth)toast('Rotate your phone for a wider view.')
  if(room&&!room.host&&!opt.touch)toast('Click the arena to capture your mouse.')
@@ -449,8 +449,9 @@ function loop(now){
   }else{
    if(g.tick<0){own().yaw=controls.yaw;own().pitch=controls.pitch}
    step(g,p=>p.id===me?input():room?.command(p))
-   if(g.events.length){events(g.events);if(room)networkEvents.push(...g.events);g.events=[]}
-   if(room&&room.sync(g,networkEvents))networkEvents=[]
+   if(g.events.length)events(g.events)
+   if(room)room.sync(g,g.events,acc>=2*dt)
+   if(g.events.length)g.events=[]
    if(g.over){endMatch();return}
   }
  }
@@ -470,12 +471,14 @@ function loop(now){
   if(p.hp&&p.hp<=27&&now>lowAt){lowAt=now+940;audio.play('low')}
  }
  if(paused)return
- view.draw(g,cam,me,seconds,opt)
+ const scene=room?.host?room.hostView(g,seconds):g
+ if(guest&&p.hp)cam=room.camera(p,seconds)
+ view.draw(scene,cam,me,seconds,opt)
  hudTime+=seconds
  if(touchLayout&&hudTime<.028&&g.tick>-175&&hud.confirm<=0&&hud.flash<=0)return
 
  let info=[opt.fps?Math.round(fps)+' FPS':'',guest?room.rtt+' ms':''].filter(Boolean).join('  /  ')
- hud.draw(g,p,cam,view,hudTime,touchLayout,info);hudTime=0
+ hud.draw(scene,p,cam,view,hudTime,touchLayout,info);hudTime=0
  touchLayout?.refresh(p)
  if(now>labelsAt){
   labelsAt=now+130
