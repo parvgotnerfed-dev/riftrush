@@ -1,3 +1,4 @@
+import {mountains} from './terrain.mjs?v=15'
 import {atmosphere} from './atmosphere.mjs?v=13'
 import {aidStation} from './supplies.mjs?v=13'
 import {sprite} from './effects.mjs?v=12'
@@ -62,44 +63,13 @@ function deck(world,pal,mobile){
   c.globalAlpha=.42;c.fillStyle=pal.shadow;c.fill()
  })
 }
-// Overlapping ridgelines with erosion gullies, strata and a snow line.
-function ridges(put,ice,mobile,id){
- const n=mobile?220:416,rows=mobile?7:12
- const rnd=rng(379+id)
- for(let layer=0;layer<2;layer++){
-  let pts=[]
-  for(let i=0;i<n;i++){
-   const a=i*TAU/n,k=a+layer*3.2+id
-   const skyline=sin(7*k)+.67*cos(13*k)+.44*sin(21*k)+.23*sin(49*k)+.14*cos(95*k)
-   const h=18+layer*14+(ice?12:7)*skyline+rnd()*3
-   for(let j=0;j<=rows;j++){
-    const t=j/rows,step=ice?t:Math.pow(t,1.8)
-    const r=111+layer*38+step*26+4*sin(k*25+1.8*t)+3*cos(k*11-.3*t)+rnd()*1.6
-    pts.push([sin(a)*r,t*h-3+rnd()*1.55,cos(a)*r])
-   }
-  }
-  const stone=[[],[],[],[]]
-  for(let i=0;i<n;i++)for(let j=0;j<rows;j++){
-   const a=i*(rows+1)+j,b=((i+1)%n)*(rows+1)+j
-   const zone=ice&&pts[a+1][1]>18+layer*9+3*sin(i*.39)?3:j===rows-2?1:j===rows-4?2:0
-   stone[zone].push(...pts[a],...pts[a+1],...pts[b],...pts[b],...pts[a+1],...pts[b+1])
-  }
-  stone.forEach((vertices,i)=>{
-   if(!vertices.length)return
-   const geo=new T.BufferGeometry()
-   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(vertices),3))
-   geo.computeVertexNormals()
-   put(geo,(ice?['#60788f','#71889c','#4d6378','#f5ffff']:['#99573e','#ab6647','#804333'])[i],0,0,0)
-  })
- }
-}
 function scenery(scene,world,mobile){
  let m=world.id,R=world.radius,p=palettes[m%3],night=m===1,ice=m===2,rnd=rng(789+m),{box,tube,put,finish}=builder(scene,mobile?R*.9:0,night)
  scene.fog=new T.FogExp2(p.fog,night?.008:.0065)
  scene.background=new T.Color(p.haze)
  const sky=atmosphere(scene,m)
  const floor=plane(scene,deck(world,p,mobile),R*2,R*2,0,0,0);floor.rotation.x=-Math.PI/2
- if(!night)ridges(put,ice,mobile,m)
+ if(!night)mountains(T,scene,m,mobile)
  else for(let i=0;i<92;i+=mobile?3:1){
   let a=TAU*i/92,d=R*1.55+5+rnd()*24,x=sin(a)*d,z=cos(a)*d,h=6+rnd()*24,r=4+rnd()*9
    box(p.rock,x,h/2,z,r,h,r)
@@ -221,18 +191,41 @@ function dispose(root){
   for(let obj of [m.geometry,m.material?.map,m.material])if(obj&&!seen.has(obj)){obj.dispose();seen.add(obj)}
  })
 }
+// Discard the same pixels on every part of the weapon. A common screen
+// mask keeps the back of the gun from showing through its front faces.
+function phaseHands(group,amount){
+ const seen=new Set()
+ group.traverse(o=>{
+  const mat=o.material
+  if(!mat||seen.has(mat))return
+  seen.add(mat)
+  const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+  mat.customProgramCacheKey=()=>key+'-phase'
+  mat.onBeforeCompile=function(shader,renderer){
+   compile.call(this,shader,renderer)
+   shader.uniforms.rrPhase=amount
+   shader.fragmentShader='uniform float rrPhase;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    if(rrPhase>0.001){
+     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+     if(grain<rrPhase*.79) discard;
+     outgoingLight=mix(outgoingLight,vec3(.24,.71,.96),.37*rrPhase);
+    }
+    #include <opaque_fragment>`)
+  }
+ })
+}
 export class View{
  constructor(canvas){
   this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
   this.r.autoClear=false;this.scale=1;this.w=0;this.weaponCache=new Map()
-  this.camera=new T.PerspectiveCamera(74,1,.042,320)
+  this.camera=new T.PerspectiveCamera(74,1,.042,350)
   this.handCam=new T.PerspectiveCamera(64,1,.027,6)
   this.hands=new T.Scene()
   this.hands.add(new T.HemisphereLight('#ffffff','#b4afc4',1.88))
   let l=new T.DirectionalLight('#fff0cc',2.38);l.position.set(-1,2,1);this.hands.add(l)
-  this.tools={}
+  this.phase={value:0};this.tools={}
   for(let k of ['toss','wrap','sip']){
-   const item=this.tools[k]=prop(k);item.visible=false;this.hands.add(item)
+   const item=this.tools[k]=prop(k);item.visible=false;phaseHands(item,this.phase);this.hands.add(item)
   }
   this.flareMap=new T.CanvasTexture(sprite('flash'));this.flareMap.colorSpace=T.SRGBColorSpace
   this.flash=mesh(this.hands,new T.PlaneGeometry(),flat('white',{map:this.flareMap,transparent:true,depthWrite:false}))
@@ -389,7 +382,7 @@ export class View{
   if(scope&&this.zoom>.87){this.lastKey=null;return}
   const skin=finishOf(p)
   let key=p.weapon*10+skin
-  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin);this.weaponCache.set(key,gun);this.hands.add(gun)}
+  if(!this.weaponCache.has(key)){let gun=weapon(p.weapon,skin);phaseHands(gun,this.phase);this.weaponCache.set(key,gun);this.hands.add(gun)}
   // Lower the outgoing weapon, switch models off screen, then raise the new one.
   if(this.lastKey!==null&&p.drawTime>.115)key=this.lastKey
   else this.lastKey=key
@@ -431,6 +424,7 @@ export class View{
    this.flash.scale.setScalar(this.flashSize*(.7+.3*flash)*(1-.3*f))
    this.flash.material.opacity=Math.sqrt(flash)
   }
+  this.phase.value=sprint
   this.r.clearDepth();this.r.render(this.hands,this.handCam)
  }
  project(x,y,z){

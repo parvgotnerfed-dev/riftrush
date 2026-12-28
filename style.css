@@ -284,3 +284,62 @@ select{color-scheme:dark}option{background:#1d2734}
 .finishes .choice small{display:block}
 .slots small,.gun small{display:block}
 #finishView canvas{height:clamp(100px,17vh,140px)}
+
+/* Lobby account access */
+#tools{flex-shrink:0}
+#tools .account{width:auto;aspect-ratio:auto;height:46px;padding:0 17px;background:#fffffff2;color:#162237;font:750 14px UI,Arial,sans-serif}
+#tools .account:hover{background:white;transform:translateY(-2px)}
+header{gap:9px}
+#profile,#profile strong{min-width:0}
+@media(max-width:510px){
+ #profile .tier{display:none}
+ #profile{gap:6px;padding-right:10px}
+ #tools{gap:5px}
+ #tools .account{font-size:12px;padding:0 10px}
+}
+@media(max-width:380px),(orientation:landscape) and (max-height:550px){
+ #tools .tool{height:39px}
+ #tools .tool:not(.account){width:39px}
+ #profile svg:last-child{display:none}
+}
+/* Match progress */
+#progression{--metal:#cbdff5;position:relative;isolation:isolate;overflow:hidden;margin:14px 0;padding:15px 20px;border:1px solid #ffffff26;border-radius:16px;background:linear-gradient(115deg,#20304a,#0b1629 78%);font-variant-numeric:tabular-nums}
+.standing,.rpTitle,.caption,.experience{display:flex;align-items:center;gap:12px}
+.standing{gap:20px}
+.crest{width:clamp(65px,10vh,96px);color:var(--metal);position:relative;flex:none}
+.crest svg{display:block;width:100%;height:auto;filter:drop-shadow(0 3px 6px #03081990)}
+.crest:before,.crest:after{content:"";position:absolute;inset:-60%;z-index:-1;border-radius:50%;background:radial-gradient(closest-side,currentColor,transparent);opacity:.26}
+.crest:after{opacity:0;inset:-88%;background:repeating-conic-gradient(transparent 0 13deg,currentColor 14deg 16deg);mask-image:radial-gradient(closest-side,black,transparent)}
+.ladder{flex:1;min-width:0}
+.rpTitle strong{font:700 clamp(24px,4vh,34px)/1 Display,Impact,sans-serif;text-transform:uppercase;letter-spacing:.03em;color:var(--metal)}
+.total{margin-left:auto;font-size:17px}
+.rpTitle b{padding:5px 9px;border-radius:7px;color:#88ffd3;background:#4efeb317;font-size:14px}
+.rpTitle b.loss{color:#ff9c9d;background:#ff657117}
+.track{height:9px;overflow:hidden;background:#050c19;border-radius:9px;box-shadow:0 1px #ffffff20;margin:9px 0}
+.track i{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#0003,transparent 78%,#ffffff80),var(--metal);border-radius:inherit}
+.caption,.experience{justify-content:space-between;color:#c1cede;font-size:13px}
+.shift{color:var(--metal);font-weight:800}
+.experience{--metal:#ff885e}
+.standing+.experience{border-top:1px solid #ffffff1a;margin-top:12px;padding-top:11px}
+.experience .track{height:5px;flex:1;margin:0}
+.experience b{color:white}
+.experience b.levelUp{color:#ffac85;animation:levelBump .6s ease-out}
+.promoted .crest svg{animation:ascend .74s cubic-bezier(.21,.78,.22,1) both}
+.promoted .crest:after{animation:rankRays 1.25s ease-out}
+.promoted .rpTitle strong{animation:levelBump .68s ease-out}
+.demoted .crest svg{animation:descend .56s ease-out}
+@keyframes levelBump{40%{transform:scale(1.13);text-shadow:0 0 18px currentColor}}
+@keyframes ascend{0%{transform:perspective(300px) rotateY(-100deg) scale(.5);opacity:.2}52%{transform:perspective(300px) rotateY(14deg) scale(1.23);filter:brightness(1.55) drop-shadow(0 0 8px currentColor)}100%{transform:perspective(300px) rotateY(0) scale(1)}}
+@keyframes rankRays{0%{transform:scale(.4);opacity:0}23%{opacity:.85}100%{transform:scale(1.6) rotate(26deg);opacity:0}}
+@keyframes descend{from{transform:translateY(-16px) scale(.85);opacity:0}}
+@media(max-width:520px),(max-height:550px){
+ #progression{padding:10px 12px;margin:9px 0}
+ .crest{width:52px}.standing{gap:10px}
+ .rpTitle,.caption,.experience{gap:6px}
+ .rpTitle strong{font-size:21px}
+ .total{font-size:13px}.rpTitle b{font-size:12px;padding:3px 5px}
+ .caption,.experience{font-size:11px}
+ .standing+.experience{margin-top:8px;padding-top:8px}
+ .track{height:7px;margin:6px 0}
+}
+@media(max-width:370px){.crest{width:40px}.caption{flex-wrap:wrap;gap:2px}.rpTitle strong{font-size:18px}.total,.rpTitle b{font-size:11px}}

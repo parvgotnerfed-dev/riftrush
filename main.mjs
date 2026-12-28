@@ -1,3 +1,4 @@
+import {summary,animateResult} from './progress.mjs?v=15'
 import {googleClientId,showSignIn,signOut} from './identity.mjs?v=14'
 import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=12'
 import {mountTouch} from './mobile.mjs?v=13'
@@ -6,7 +7,7 @@ import {cadence,sideways} from './camera.mjs?v=12'
 import {start,step} from './match.mjs?v=12'
 import {Room,clean} from './rooms.mjs?v=12'
 import {Sound} from './audio.mjs?v=12'
-import {Hud,board} from './hud.mjs?v=12'
+import {Hud,board} from './hud.mjs?v=15'
 import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=13'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
@@ -24,7 +25,7 @@ initCareer(person)
 }
 readProfile(slotKey)
 function switchProfile(key){
- if(screenName!=='profile'||g||room)return
+ if(!['profile','account'].includes(screenName)||g||room)return
  save();readProfile(key);title();show('')
  toast(key==='profile'?'Back to guest':'Google profile active on this device')
 }
@@ -34,14 +35,15 @@ delete opt.third
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=13').catch(()=>null)
+let viewModule=import('./view.mjs?v=15').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({[slotKey]:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
 function title(){
  $('buttons').innerHTML=btn('solo','Play vs bots','big hot','play')+btn('friends','Multiplayer','big','group')
  $('profile').innerHTML=icon('rank')+'<strong>'+person.name+'</strong><span class="tier">'+rankName(person)+'</span>'+icon('edit')
- $('tools').innerHTML=btn('settings','','tool','settings','aria-label="Settings"')
+ const account=googleClientId?btn('account',slotKey==='profile'?'Google login':'Google ✓','tool account'):''
+ $('tools').innerHTML=account+btn('settings','','tool','settings','aria-label="Settings"')
  document.body.classList.toggle('mobile',opt.touch)
 }
 $('pause').innerHTML=icon('pause')
@@ -109,9 +111,10 @@ function finish(){
  person.xp+=xp;person.matches++;person.kills+=p.k;person.deaths+=p.d;person.hs+=p.heads;person.best=Math.max(person.best,p.best)
  if(won)person.wins++
  const {unlockedNow,change}=award(person,g,p,tally,!!room)
- const rewards=(room?'':rankCard(person,change))+(unlockedNow.length?'<p class="tag">Unlocked · '+unlockedNow.join(' / ')+'</p>':'')
+ const rewards=summary(!room,change)+(unlockedNow.length?'<p class="tag">Unlocked · '+unlockedNow.join(' / ')+'</p>':'')
  save();audio.play(won?'win':'loss')
  show('results',panel(g.winner===-1?'Draw':won?'Victory':'Defeat','<p>'+maps[g.config.map]+' · '+modes[g.config.mode]+(g.team?' &nbsp; '+g.score.join(' – '):'')+' &nbsp; / &nbsp; <b class="tag">+'+xp+' XP</b></p>'+rewards+stats([['Eliminations',p.k],['Accuracy',Math.round(100*p.hits/(p.shots||1))+'%'],['Best streak',p.best]])+board(g,me)+actions(btn('leave','Main menu'),room&&!room.host?'<p>Waiting for the host to rematch…</p>':btn('rematch','Rematch','primary','play')),true,'leave'))
+ animateResult($('progression'),person,change,xp,opt.motion&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
 }
 function quit(){
  room?.close();room=null;g=null;me=0;loading=false;finished=false;paused=false;release()
@@ -157,14 +160,16 @@ function click(action){
  switch(k){
  case 'back':back();break
  case 'logout':signOut();switchProfile('profile');break
+ case 'account':
  case 'profile':{
   const signed=slotKey!=='profile'
   const account=!googleClientId?'':signed?
    '<div class="identity"><p>Signed in with Google · Saved on this device</p>'+btn('logout','Sign out','alt')+'</div>':
    '<div class="identity"><div id="signIn"></div><p>Google uses a separate career on this device. Sign in again after a refresh. Guest progress stays here.</p></div>'
-  show(k,panel('Callsign','<label>Player name</label><input id="name" maxlength="14" autocomplete="off" value="'+person.name+'">'+actions(btn('career','Career','alt','cup'),btn('save','Save','primary'))+account))
+  show(k,k==='account'?panel(signed?'Google account':'Google login',account):panel('Callsign','<label>Player name</label><input id="name" maxlength="14" autocomplete="off" value="'+person.name+'">'+actions(btn('career','Career','alt','cup'),btn('save','Save','primary'))+account))
   if(googleClientId&&!signed)showSignIn($('signIn'),switchProfile)
-  $('name').select();break
+  if(k==='profile')$('name').select()
+  break
  }
  case 'save':person.name=clean($('name').value);save();title();show('');break
  case 'solo':case 'host':
@@ -396,7 +401,7 @@ async function begin(game){
  }catch(err){
   console.warn('Reduced graphics',err)
   let el=document.createElement('canvas');el.id='world';$('world').replaceWith(el)
-  let fallback=await import('./lite.mjs?v=13');if(g!==game)return
+  let fallback=await import('./lite.mjs?v=15');if(g!==game)return
   view=new fallback.Lite(el);view.setup(g,opt);toast('Using software graphics on this device.')
  }
  check=performance.now();frames=stable=0;fps=60;view.scale=opt.touch&&opt.auto?.88:1

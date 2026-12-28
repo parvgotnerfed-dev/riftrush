@@ -68,22 +68,33 @@ function elimination(c,hud,x,y,s,motion){
  }
  c.restore()
 }
-// Peripheral streaks follow lateral motion without covering the reticle.
+// Tapered gusts flow past the outside of the sight picture. Use the
+// simulation clock so the wind and the actual burst always stop together.
 function slipstream(c,w,h,p,strength){
- const lateral=sideways(p),t=(dashCooldown-p.dash)*5
+ const side=sideways(p),age=dashCooldown-p.dash
+ const forward=(p.vx*sin(p.yaw)-p.vz*cos(p.yaw))/Math.max(1,hypot(p.vx,p.vz))
  c.save()
- for(const side of [-1,1]){
-  const alpha=strength*(.46+side*lateral*.26)
-  c.fillStyle='rgba(191,238,255,'+alpha+')'
-  c.beginPath()
-  for(let j=0;j<18;j++){
-   const y=h*((j*.618+side*.08+1)%1-.5)
-   const k=(j*.383+t)%1,len=.04+.12*((j*7)%13)/13
-   const x=w*(.38+k*.18),dy=y*(x/w)*2
-   c.moveTo(w*.5+side*x,h*.5+dy)
-   c.lineTo(w*.5+side*(x+w*len),h*.5+dy+y*len*2)
-   c.lineTo(w*.5+side*(x+w*len),h*.5+dy+y*len*2+h*.003)
-  }
+ c.translate(w*(.5+.13*side),h*.48)
+ c.scale(w,h)
+ const mist=c.createRadialGradient(0,0,.14,0,0,.65)
+ mist.addColorStop(0,'#87dfff00');mist.addColorStop(.51,'#87dbff1a');mist.addColorStop(1,'#cdffffb0')
+ c.globalAlpha=strength*.86;c.fillStyle=mist;c.fillRect(-1,-1,2,2)
+ for(let j=0;j<62;j++){
+  const a=j*2.39996,u=cos(a),v=sin(a)
+  const wind=(j*.713+age*(2.7+j%4*.46))%1
+  const t=forward<-.25?1-wind:wind
+  const length=.065+.041*(j%5)
+  const start=.26+t*.38,finish=start+length
+  const width=(j%6===0?.009:.0015+(j%3)*.0008)
+  const bend=.024*sin(3*a+age*19)
+  const x=start*u-side*t*.2,y=start*v
+  const ex=finish*u-side*(t*.2+length*.74),ey=finish*v
+  const cx=(x+ex)*.5-v*bend,cy=(y+ey)*.5+u*bend
+  c.globalAlpha=strength*(j%6===0?.20:.64)*sin(wind*Math.PI)
+  c.fillStyle=j%3?'#f4feff':'#80dcff'
+  c.beginPath();c.moveTo(x,y)
+  c.quadraticCurveTo(cx-v*width,cy+u*width,ex,ey)
+  c.quadraticCurveTo(cx+v*width,cy-u*width,x,y)
   c.fill()
  }
  c.restore()

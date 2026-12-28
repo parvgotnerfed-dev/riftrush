@@ -1,3 +1,4 @@
+import {panorama} from './terrain.mjs?v=15'
 import {sprite} from './effects.mjs?v=12'
 // Lightweight CPU renderer for machines without WebGL 2.
 import {family,clamp,cos,sin,hypot,colors,dist,sight} from './arena.mjs?v=12'
@@ -27,7 +28,7 @@ function clouds(night){
 }
 export class Lite{
  constructor(el){this.el=el;this.c=el.getContext('2d');this.scale=1}
- setup(){this.cycles=new Map();this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
+ setup(g){this.backdrop=g.world.id===1?null:panorama(g.world.id);this.cycles=new Map();this.zoom=0;this.kick=0;this.traces=[];this.t=0;this.blasts=[]}
  event(e,players,id){
   const [k,a,b,c]=e,p=players.find(o=>o.id===a)
   if(k==='slash'&&a===id)this.kick=.13
@@ -82,16 +83,16 @@ export class Lite{
   }
   c.fillStyle=night?'#3c4358':snow?'#d9e7ef':'#c6b6a3';c.fillRect(0,horizon,w,h-horizon)
   let R=g.world.radius
-  // Parallax ridges and distant observation towers
+  if(this.backdrop){
+   const size=Math.PI*2*f,scroll=((p.yaw/(2*Math.PI))%1+1)%1
+   const height=size*this.backdrop.height/this.backdrop.width
+   for(let j=-Math.ceil(w/(2*size));j<=Math.ceil(w/(2*size));j++)
+    c.drawImage(this.backdrop,x+(j-scroll)*size,horizon-height+size/256,size,height)
+  }
+  // Distant observation towers
   for(let j=0;j<64;j++){
    let th=j*Math.PI/32,H=(.15+cos(j*34)*.08+.17*(j%3))*R
-   let X=sin(th)*R*1.67,Z=cos(th)*R*1.67,L=R*.19
-   let ridge=(x,z)=>[x,H,z]
-   if(!night){
-    let top=ridge(X,Z),left=[X-L*cos(th),0,Z+L*sin(th)],right=[X+L*cos(th),0,Z-L*sin(th)]
-    poly([left,top,right],snow?'#819db4':j%2?'#cd9878':'#c38668')
-    poly([top,right,[X+.02*R,0,Z+.02*R]],snow?'#d7e4eb':'#e7b796')
-   }
+   let X=sin(th)*R*1.67,Z=cos(th)*R*1.67
    let pt=this.project(X,0,Z),peak=this.project(X,night?H:H*.76,Z)
    if((night||j%5===0)&&pt&&peak&&pt[0]>-w&&pt[0]<2*w){
     let [i,b]=peak,K=Math.min(h*.4,pt[1]-b),W=K*.21
@@ -200,7 +201,7 @@ export class Lite{
   if(p.use&&!fx.toss){
    const progress=1-p.use/(p.item===1?1.5:.78)
    const hands=itemSprite(p.item===1?'wrap':'sip',progress)
-   c.drawImage(hands,x-h*.60,y-h*.055,h*1.2,h*.56)
+   c.save();c.globalAlpha=1-rush*.79;c.drawImage(hands,x-h*.60,y-h*.055,h*1.2,h*.56);c.restore()
    return
   }
   if(!this.zoom||p.optic<2&&family[p.weapon]!==3){
@@ -211,14 +212,14 @@ export class Lite{
     let r=[84,66,110,125,55][family[p.weapon]]
     c.drawImage(sprite('flash'),gun.x-r,gun.y-r,r*2,r*2)
    }
-   c.drawImage(gun.el,-260,-58)
+   c.globalAlpha=1-rush*.79;c.drawImage(gun.el,-260,-58)
    if(opt.motion&&p.weapon!==knife){
     // Reuse a narrow strip of the baked sprite for a moving metallic highlight.
     const left=250+(this.t*.44%1)*440
     c.globalCompositeOperation='lighter'
     for(let j=0;j<5;j++){
      const u=left+6*j
-     c.globalAlpha=.055*(3-Math.abs(j-2))
+     c.globalAlpha=(1-rush*.79)*.055*(3-Math.abs(j-2))
      c.drawImage(gun.el,u,60,6,390,u-260,2,6,390)
     }
    }
@@ -227,7 +228,7 @@ export class Lite{
     const u=fx.toss/.42,item=itemSprite('toss')
     c.save();c.translate(x-h*(.19-.09*u),y+h*(.47-u*.6))
     c.scale(h*.001,h*.001);c.rotate(.15*u)
-    c.drawImage(item,-355,-175);c.restore()
+    c.globalAlpha=1-rush*.79;c.drawImage(item,-355,-175);c.restore()
    }
   }
  }
