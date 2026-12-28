@@ -32,20 +32,26 @@ export const finishOf=p=>p.finishes?.[p.weapon]??p.skin
 
 export const sights=['Reflex','2×','4×','6×']
 export function rng(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
-export function arena(id){
- const blocks=[],zones=[],pads=[],spawns=[],radius=70
- const spacing=id===3?1:1.45,width=id===3?1:1.24
+export const maxPlayers=16
+// Keep the original 140 m layout at eight. Each additional pair opens 15 m.
+export function arenaSize(count){
+ const n=clamp(Math.trunc(count)||2,2,maxPlayers)
+ return Math.round(n<=8?50+15*(n-2):140+7.5*(n-8))
+}
+export function arena(id,count=8){
+ const blocks=[],zones=[],pads=[],spawns=[],radius=arenaSize(count)/2
+ // Use whole rings of cover. Scale each layout in XZ only so crates remain
+ // vaultable and weapons, movement and player hitboxes keep their real sizes.
+ const duel=radius<40,outer=radius>55,extended=radius>=85
+ const scale=radius/(duel?25:!outer?47.5:extended?94:70)
+ const spacing=duel||id===3?1:1.45,width=duel?.9:id===3?1:1.24
  function add(x,z,w,d,h,k='wall'){blocks.push({x,z,w,d,h,k,l:x-w/2,r:x+w/2,b:z-d/2,t:z+d/2})}
  function pair(x,z,w,d,h,k){
   for(let s of [1,-1])add(s*x*spacing,s*z*spacing,w*width,d*width,h,k)
  }
- for(let s of [-1,1]){
-  add(0,s*(radius+.6),radius*2+2.4,1.2,5,'edge')
-  add(s*(radius+.6),0,1.2,radius*2,5,'edge')
- }
  // Long outside lanes alternate between solid cover and low obstacles.
  // Rotate in quarter turns and mirror the side entrances by location.
- for(let i=0;i<4;i++){
+ if(outer)for(let i=0;i<4;i++){
   const u=[1,0,-1,0][i],v=[0,1,0,-1][i],flip=id%2?-1:1
   const point=(x,z)=>[u*x*flip-v*z,v*x*flip+u*z]
   const cover=(x,z,w,d,h,k)=>add(...point(x,z),i%2?d:w,i%2?w:d,h,k)
@@ -62,15 +68,52 @@ export function arena(id){
   spawns.push(point(-32,53),point(9,57),point(50,62))
   pads.push(point(-46,51),point(30,58))
   zones.push(point(10,50))
+  if(extended){
+   // A second set of crossing lanes, with alternating high and low cover
+   // between the original perimeter and the new corner towers.
+   cover(-82,82,9,9,7,'tower')
+   cover(-68,75,5,12,3.9,'wall')
+   cover(-54,85,14,4,3.5,'cargo')
+   cover(-45,74,4,4,1.25,'case')
+   cover(-31,81,6,10,5.2,'tower')
+   cover(-17,73,11,4,3.7,'cargo')
+   cover(-7,85,5,5,1.23,'case')
+   cover(6,77,4,12,4,'wall')
+   cover(20,86,13,4,3.3,'cargo')
+   cover(29,74,4,4,1.26,'case')
+   cover(43,80,7,8,6,'tower')
+   cover(57,73,10,4,3.3,'cargo')
+   cover(66,85,4,6,1.28,'case')
+   cover(75,68,4,9,3.8,'wall')
+   spawns.push(point(-74,87),point(-39,77),point(0,83),point(36,75),point(59,85))
+   pads.push(point(-57,76),point(48,87))
+  }
  }
  function finish(inner){
-  return {blocks,zones:[...inner,zones[0],zones[2],zones[1],zones[3]],spawns,pads,id,radius}
+  const objectives=outer?[...inner,zones[0],zones[2],zones[1],zones[3]]:inner
+  const layout=blocks.splice(0)
+  for(let s of [-1,1]){
+   add(0,s*(radius+.6),radius*2+2.4,1.2,5,'edge')
+   add(s*(radius+.6),0,1.2,radius*2,5,'edge')
+  }
+  for(const a of layout)add(a.x*scale,a.z*scale,a.w*scale,a.d*scale,a.h,a.k)
+  for(const list of [spawns,pads,objectives])for(const p of list){p[0]*=scale;p[1]*=scale}
+  return {blocks,zones:objectives,spawns,pads,id,radius}
  }
  if(id===3){
   for(let i=0;i<4;i++){
    let a=i*Math.PI/2
    function sector(x,z,w,d,h,k){
     add(Math.round(x*cos(a)-z*sin(a)),Math.round(z*cos(a)+x*sin(a)),i%2?d:w,i%2?w:d,h,k)
+   }
+   if(duel){
+    sector(0,10,6,3,3.6,'wall');sector(6,6,3,3,1.25,'case')
+    sector(10,16,4,4,1.26,'case');sector(18,10,6,3,3.5,'cargo')
+    sector(-6,19,8,3,3.6,'cargo');sector(18,18,4,5,5,'tower')
+    const point=(x,z)=>[Math.round(x*cos(a)-z*sin(a)),Math.round(z*cos(a)+x*sin(a))]
+    spawns.push(point(-13,21),point(5,21),point(21,0))
+    pads.push(point(0,15))
+    continue
    }
    sector(0,32,5,8,5,'tower');sector(9,36,8,3,3.3,'cargo');sector(-12,35,4,4,2.6,'case')
    sector(17,24,5,10,4.1,'wall');sector(25,33,4,4,1.2,'case')
@@ -81,6 +124,7 @@ export function arena(id){
    for(let [x,z] of [[-42,42],[0,43],[23,42],[-25,41],[10,28]])spawns.push([Math.round(x*cos(a)-z*sin(a)),Math.round(z*cos(a)+x*sin(a))])
    for(let [x,z] of [[0,19],[27,26]])pads.push([Math.round(x*cos(a)-z*sin(a)),Math.round(z*cos(a)+x*sin(a))])
   }
+  if(duel)return finish([[0,0],[-11,-10],[11,10]])
   return finish([[0,0],[-26,-23],[26,23],[25,-23],[-25,23]])
  }
  if(id===0){
@@ -104,27 +148,30 @@ export function arena(id){
  }
  // Preserve the centre and stagger high cover and vaultable crates across
  // the former boundary. Each flank has multiple ways back into mid.
- if(id===0){
-  pair(25,23,5,6,4.5,'tower');pair(-22,26,7,3,3.3,'cargo')
-  pair(10,25,8,3,3.3,'cargo');pair(-7,28,3,4,2.6,'wall')
-  pair(27,9,3,7,3.2,'wall');pair(24,-10,4,5,3.4,'cargo')
-  pair(-15,22,3,3,1.2,'case');pair(28,-18,3,3,1.2,'case')
- }else if(id===1){
-  pair(-24,23,5,7,6.2,'tower');pair(21,25,3,8,4,'wall')
-  pair(-8,25,10,3,3.4,'cargo');pair(7,28,4,4,2.7,'case')
-  pair(26,-5,4,10,3.4,'cargo');pair(28,14,5,3,3,'wall')
-  pair(14,22,3,3,1.2,'case');pair(24,6,3,3,1.2,'case')
- }else{
-  pair(23,25,9,3,3.2,'cargo');pair(-25,23,3,9,3.2,'cargo')
-  pair(-12,26,4,5,5.5,'tower');pair(5,24,6,3,3.8,'wall')
-  pair(25,8,3,8,3.6,'wall');pair(27,-10,5,4,3.1,'cargo')
-  pair(-2,28,3,3,1.2,'case');pair(28,17,3,3,1.2,'case')
+ if(!duel){
+  if(id===0){
+   pair(25,23,5,6,4.5,'tower');pair(-22,26,7,3,3.3,'cargo')
+   pair(10,25,8,3,3.3,'cargo');pair(-7,28,3,4,2.6,'wall')
+   pair(27,9,3,7,3.2,'wall');pair(24,-10,4,5,3.4,'cargo')
+   pair(-15,22,3,3,1.2,'case');pair(28,-18,3,3,1.2,'case')
+  }else if(id===1){
+   pair(-24,23,5,7,6.2,'tower');pair(21,25,3,8,4,'wall')
+   pair(-8,25,10,3,3.4,'cargo');pair(7,28,4,4,2.7,'case')
+   pair(26,-5,4,10,3.4,'cargo');pair(28,14,5,3,3,'wall')
+   pair(14,22,3,3,1.2,'case');pair(24,6,3,3,1.2,'case')
+  }else{
+   pair(23,25,9,3,3.2,'cargo');pair(-25,23,3,9,3.2,'cargo')
+   pair(-12,26,4,5,5.5,'tower');pair(5,24,6,3,3.8,'wall')
+   pair(25,8,3,8,3.6,'wall');pair(27,-10,5,4,3.1,'cargo')
+   pair(-2,28,3,3,1.2,'case');pair(28,17,3,3,1.2,'case')
+  }
  }
  for(let s of [-spacing,spacing]){
   for(let [x,z] of [[-20,20],[20,20],[-6,21],[8,21],[-21,3],[21,3],[0,15],[-17,28],[16,28],[28,2]]){
+   if(duel&&Math.max(Math.abs(x),Math.abs(z))>21)continue
    if(!overlap(blocks,x*s,z*s,.65))spawns.push([x*s,z*s])
   }
-  for(let [x,z] of [[20,0],[0,13.7],[-28,15]])if(!overlap(blocks,x*s,z*s,.65))pads.push([x*s,z*s])
+  for(let [x,z] of [[20,0],[0,13.7],[-28,15]])if((!duel||x!==-28)&&!overlap(blocks,x*s,z*s,.65))pads.push([x*s,z*s])
  }
  return finish([[0,0],[-17*spacing,0],[17*spacing,0]])
 }
@@ -136,7 +183,7 @@ function box(x,y,z,ix,iy,iz,l,r,b,t,lo,hi,limit){
  let near=Math.max(Math.min(a,c),Math.min(d,e),Math.min(f,g),0)
  return near<=Math.min(Math.max(a,c),Math.max(d,e),Math.max(f,g),limit)?near:limit
 }
-export function cast(world,x,y,z,u,v,w,limit=210,margin=0){
+export function cast(world,x,y,z,u,v,w,limit=300,margin=0){
  if(v<0)limit=Math.min(limit,-y/v)
  const ix=1/(u||1e-9),iy=1/(v||1e-9),iz=1/(w||1e-9)
  for(let a of world.blocks)limit=box(x,y,z,ix,iy,iz,a.l-margin,a.r+margin,a.b-margin,a.t+margin,-2,a.h+margin,limit)

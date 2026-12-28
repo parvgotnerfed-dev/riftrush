@@ -1,5 +1,5 @@
 import {rankName,ranks,rankIndex,unlocked,thresholds,countSkins} from './career.mjs?v=12'
-import {maps,modes,levels,sights,skins,primaries,guns,family,paints,receiver,targets,rules,arena} from './arena.mjs?v=12'
+import {maps,modes,levels,sights,skins,primaries,guns,family,paints,receiver,targets,rules,arena,arenaSize,maxPlayers} from './arena.mjs?v=17'
 const paths={
  knife:'M3 21l6-6m-3-3 6 6m-4-4L20 2q1 8-9 15',
  play:'M6 3v18l15-9z',next:'m9 5 7 7-7 7',edit:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
@@ -28,27 +28,35 @@ export function panel(title,content,wide=false,back='back'){
 export const actions=(...list)=>'<div class="actions">'+list.join('')+'</div>'
 export const lv=x=>1+Math.floor(x/500)
 export const row=(title,key,values,selected,cls='',render=v=>v)=>'<label>'+title+'</label><div class="row">'+values.map((v,j)=>btn(key+':'+j,render(v,j),'choice '+cls+(j===selected?' selected':''))).join('')+'</div>'
-function thumbnail(map){
- const w=arena(map),r=w.radius,c=[['#f1cb9a','#bc6135','#f3451c'],['#493d71','#8579bf','#ff589d'],['#bedbed','#6e99bb','#225ad3'],['#d2bb97','#85765d','#c34025']][map]
+function thumbnail(map,count){
+ const w=arena(map,count),r=w.radius,c=[['#f1cb9a','#bc6135','#f3451c'],['#493d71','#8579bf','#ff589d'],['#bedbed','#6e99bb','#225ad3'],['#d2bb97','#85765d','#c34025']][map]
  return '<svg viewBox="0 0 100 55" preserveAspectRatio="xMidYMid slice"><rect width="100" height="55" fill="'+c[0]+'"/><g transform="translate(55 28) rotate(-27) scale('+(43/r)+')">'+w.blocks.map(a=>'<rect x="'+(a.l+1)+'" y="'+(a.b+1)+'" width="'+a.w+'" height="'+a.d+'" fill="#18263955"/><rect x="'+a.l+'" y="'+a.b+'" width="'+a.w+'" height="'+a.d+'" fill="'+(a.h<2?c[2]:c[1])+'"/>').join('')+'</g></svg>'
 }
 const picker=(key,values,selected)=>'<div class="segment">'+values.map(([v,label])=>btn(key+':'+v,label,'pick '+(v===selected?'chosen':''),'','aria-pressed="'+(v===selected)+'"')).join('')+'</div>'
-const arenaCards=maps.map((_,j)=>thumbnail(j))
+export function dimensions(count){
+ if(!count)return 'Auto · '+arenaSize(2)+'–'+arenaSize(maxPlayers)+' m'
+ const size=arenaSize(count)
+ return size+' × '+size+' m'
+}
 const teamMode=c=>c.mode===1||c.mode===2
 const sizeText=(c,n)=>!n?'Off':teamMode(c)?n/2+' v '+n/2:n+' players'
 const targetText=(c,n)=>n+(c.mode===2?' sec':' pts')
 export function setup(c,host){
  const match='<div class="formats">'+[[0,3],[1,2]].map((ids,i)=>'<section><small>'+ (i?'Teams':'Solo')+'</small>'+picker('mode',ids.map(j=>[j,modes[j]]),c.mode)+'</section>').join('')+'</div>'
- const previews=maps.map((v,j)=>'<button class="choice map '+(c.map===j?'selected':'')+'" aria-pressed="'+(c.map===j)+'" data-do="map:'+j+'">'+arenaCards[j]+'<span>'+v+'</span></button>').join('')
+ const previews=maps.map((v,j)=>'<button class="choice map '+(c.map===j?'selected':'')+'" aria-pressed="'+(c.map===j)+'" data-do="map:'+j+'">'+thumbnail(j,c.size||8)+'<span>'+v+'</span></button>').join('')
  const diff=host&&!c.size?'':'<div class="difficulty"><label>Bot difficulty</label>'+picker('diff',levels.map((v,j)=>[j,v]),c.diff)+'</div>'
  const summary=(host?'Bot fill · ':'')+sizeText(c,c.size)+' &nbsp; / &nbsp; '+targetText(c,targets[c.mode][c.length])
- const form='<div class="setup"><div class="modes">'+match+'<p class="brief">'+rules[c.mode]+'</p></div><div class="arenas"><label>Arena · 140 × 140 m</label><div class="row maps">'+previews+'</div></div><div class="matchline">'+diff+btn('rules',summary,'summary','settings')+'</div></div>'
+ const form='<div class="setup"><div class="modes">'+match+'<p class="brief">'+rules[c.mode]+'</p></div><div class="arenas"><label>Arena · '+dimensions(c.size)+'</label><div class="row maps">'+previews+'</div></div><div class="matchline">'+diff+btn('rules',summary,'summary','settings')+'</div></div>'
  return panel(host?'Create room':'Play vs bots',form+actions(btn('loadout','Loadout','alt','kit'),btn(host?'create':'start',host?'Create room':'Start match','primary','play')),true)
 }
 export function matchRules(c,host){
- const sizes=[...(host?[0]:[]),2,4,6,8].map(n=>[n,sizeText(c,n)])
- return panel('Match settings','<p>'+modes[c.mode]+' · '+maps[c.map]+'</p><label>'+(host?'Bot fill':'Players')+'</label>'+picker('size',sizes,c.size)+
- (host?'<p class="brief">Friends take priority. Bots fill the remaining spots up to your chosen total.</p>':'')+
+ const sizes=Array.from({length:maxPlayers/2},(_,j)=>{
+  const n=(j+1)*2
+  return [n,sizeText(c,n)]
+ })
+ if(host)sizes.unshift([0,'Off · Friends only'])
+ return panel('Match settings','<p>'+modes[c.mode]+' · '+maps[c.map]+' · '+dimensions(c.size)+'</p><label>'+(host?'Bot fill':'Players')+'</label><div class="seatCount">'+picker('size',sizes,c.size)+'</div>'+
+ (host?'<p class="brief">Bots fill empty spots up to this total. More friends can join, up to '+maxPlayers+' players.</p>':'')+
  '<label>Target</label>'+picker('length',targets[c.mode].map((n,j)=>[j,targetText(c,n)]),c.length)+actions(btn('back','Done','primary')))
 }
 export function rankCard(p,change){

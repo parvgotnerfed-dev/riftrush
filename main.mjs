@@ -2,13 +2,13 @@ import {summary,animateResult} from './progress.mjs?v=15'
 import {googleClientId,showSignIn,signOut} from './identity.mjs?v=14'
 import {initCareer,award,unlocked,rankName,thresholds} from './career.mjs?v=12'
 import {mountTouch} from './mobile.mjs?v=13'
-import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,empty,key,weapons,family} from './arena.mjs?v=12'
+import {knife,dt,angle,clamp,cos,sin,hypot,dist,sight,guns,maps,modes,levels,maxPlayers,empty,key,weapons,family} from './arena.mjs?v=17'
 import {cadence,sideways} from './camera.mjs?v=12'
-import {start,step} from './match.mjs?v=12'
-import {Room,clean} from './rooms.mjs?v=16'
+import {start,step} from './match.mjs?v=17'
+import {Room,clean} from './rooms.mjs?v=17'
 import {Sound} from './audio.mjs?v=12'
 import {Hud,board} from './hud.mjs?v=15'
-import {matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=13'
+import {dimensions,matchRules,rankCard,icon,btn,panel,actions,lv,setup,loadout,options,help} from './ui.mjs?v=17'
 const $=id=>document.getElementById(id),home=$('home'),sheet=$('sheet'),hud=new Hud($('hud'))
 let score=document.createElement('div');score.id='score';score.hidden=true;document.body.append(score)
 const stored=k=>{try{return JSON.parse(localStorage.getItem('rr1'+k)||'{}')}catch{return {}}}
@@ -35,7 +35,7 @@ delete opt.third
 let config={mode:0,map:0,size:4,diff:1,length:1,...stored('config5')}
 let offlineSize=config.size||4
 let audio=new Sound(opt),room=null,g=null,view=null,screenName='',returnTo='',hostSetup=false,invite='',loading=false,toastTimer,paused=false,finished=false,me=0
-let viewModule=import('./view.mjs?v=15').catch(()=>null)
+let viewModule=import('./view.mjs?v=17').catch(()=>null)
 function save(){try{for(let [k,v] of Object.entries({[slotKey]:person,options:opt,config5:{...config,size:offlineSize}}))localStorage.setItem('rr1'+k,JSON.stringify(v))}catch{}}
 function buzz(n){if(opt.touch&&opt.vibrate)navigator.vibrate?.(n)}
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3200)}
@@ -63,12 +63,12 @@ function own(){return g?.players.find(p=>p.id===me)}
 function stats(items){return '<div class="stats">'+items.map(([a,b])=>'<div><strong class="stat">'+b+'</strong><small>'+a+'</small></div>').join('')+'</div>'}
 function configScreen(keep=false){show('setup',setup(config,hostSetup),keep)}
 function friends(){
- show('friends',panel('Multiplayer','<p>Private matches for up to 8 friends. Bots are off by default.</p>'+actions(btn('loadout','Loadout','alt','kit'),btn('host','Create room','primary','group'))+'<label>Room code</label><div class="row"><input id="code" maxlength="5" autocomplete="off" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:5px" value="'+invite+'">'+btn('join','Join','alt','next')+'</div><p style="margin-top:18px">Uses direct browser connections. Keep the host tab open and active.</p>'))
+ show('friends',panel('Multiplayer','<p>Private matches for up to '+maxPlayers+' players. The arena scales with the lineup. Bots are off by default.</p>'+actions(btn('loadout','Loadout','alt','kit'),btn('host','Create room','primary','group'))+'<label>Room code</label><div class="row"><input id="code" maxlength="5" autocomplete="off" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:5px" value="'+invite+'">'+btn('join','Join','alt','next')+'</div><p style="margin-top:18px">Uses direct browser connections. Keep the host tab open and active.</p>'))
 }
 function lobby(){
  if(!room||g)return
  let c=room.config,n=room.roster.length,host=room.host,total=Math.max(c.size,n)
- show('lobby',panel('Private room','<div class="option"><div><small>ROOM CODE</small><div class="code">'+room.code+'</div></div>'+btn('copy','Copy invite','alt')+'</div><p style="margin:12px 0">'+maps[c.map]+' · '+modes[c.mode]+' · '+total+' runners'+(total>n?' · '+levels[c.diff]+' bots':'')+'</p>'+room.roster.map((q,j)=>'<div class="option">'+q.name+(q.id===me?' (you)':'')+'<small>'+(j?'READY':'HOST')+'</small></div>').join('')+(total>n?'<div class="option">Bot fill <b>+'+(total-n)+'</b></div>':'')+actions(btn('leave','Leave'),host?btn('launch','Start match','primary','play',total<2?'disabled':''):'<p>Waiting for the host to start…</p>')+(host&&total<2?'<p>Invite a friend to begin.</p>':''),false,'leave'))
+ show('lobby',panel('Private room','<div class="option"><div><small>ROOM CODE</small><div class="code">'+room.code+'</div></div>'+btn('copy','Copy invite','alt')+'</div><p style="margin:12px 0">'+maps[c.map]+' · '+modes[c.mode]+' · '+(total<2?'Auto size':dimensions(total))+' · '+n+'/'+maxPlayers+' joined'+(total>n?' · '+levels[c.diff]+' bots':'')+'</p><div class="roster">'+room.roster.map((q,j)=>'<div class="option">'+q.name+(q.id===me?' (you)':'')+'<small>'+(j?'READY':'HOST')+'</small></div>').join('')+'</div>'+(total>n?'<div class="option">Bot fill <b>+'+(total-n)+'</b></div>':'')+actions(btn('leave','Leave'),host?btn('launch','Start match','primary','play',total<2?'disabled':''):'<p>Waiting for the host to start…</p>')+(host&&total<2?'<p>Invite a friend to begin.</p>':''),false,'leave'))
 }
 function connect(code){
  if(!window.Peer){toast('The room service did not load. Reload and try again.');return}
@@ -125,7 +125,7 @@ function release(){clearInput();score.hidden=true;if(document.pointerLockElement
 function pause(){
  if(!g||finished||loading||g.over)return
  paused=true;release();document.body.classList.remove('running')
- show('pause',panel(room?'Match menu':'Paused','<p>'+maps[g.config.map]+' · '+modes[g.config.mode]+(room?' · Match continues online':'')+'</p>'+board(g,me)+actions(btn('settings','Settings'),btn('help','Controls'))+actions(btn('confirm','Leave'),btn('resume','Resume','primary','play')),true,'resume'))
+ show('pause',panel(room?'Match menu':'Paused','<p>'+maps[g.config.map]+' · '+modes[g.config.mode]+' · '+g.world.radius*2+' × '+g.world.radius*2+' m'+(room?' · Match continues online':'')+'</p>'+board(g,me)+actions(btn('settings','Settings'),btn('help','Controls'))+actions(btn('confirm','Leave'),btn('resume','Resume','primary','play')),true,'resume'))
 }
 function resume(){if(!g||finished)return;check=performance.now();frames=0;paused=false;show('');document.body.classList.add('running');focusGame()}
 async function full(force=false){

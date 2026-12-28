@@ -343,3 +343,18 @@ header{gap:9px}
  .track{height:7px;margin:6px 0}
 }
 @media(max-width:370px){.crest{width:40px}.caption{flex-wrap:wrap;gap:2px}.rpTitle strong{font-size:18px}.total,.rpTitle b{font-size:11px}}
+
+/* Larger lobbies and player counts */
+.seatCount .segment{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.seatCount [data-do="size:0"]{grid-column:1/-1}
+.seatCount .chosen{background:#483530;box-shadow:inset 0 0 0 1px #ff926d;color:#ffb293}
+.roster:has(:nth-child(7)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+.roster .option{overflow-wrap:anywhere;font-size:14px;gap:6px}
+.roster small{font-size:10px;letter-spacing:.7px}
+@media(max-width:490px){
+ .seatCount .pick{font-size:11px}
+ .roster:has(:nth-child(7)){grid-template-columns:1fr}
+ .panel td,.panel th{padding:7px 3px;font-size:12px;overflow-wrap:anywhere}
+}
+#score:has(tr:nth-child(10)){padding:clamp(4px,2vh,16px)}
+#score:has(tr:nth-child(10)) :is(td,th){font-size:clamp(10px,2.7vh,15px);line-height:1.1;padding:clamp(1px,1vh,7px) 4px;white-space:nowrap}

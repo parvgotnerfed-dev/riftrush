@@ -1,12 +1,13 @@
-import {packFrame,unpackFrame,packInputs,unpackInputs} from './packets.mjs?v=16'
-import {dt,weapons,move,angle,clamp} from './arena.mjs?v=12'
-import {snapshot,start} from './match.mjs?v=12'
+import {personalizedFrame,packFrame,unpackFrame,packInputs,unpackInputs} from './packets.mjs?v=17'
+import {dt,maxPlayers,weapons,move,angle,clamp} from './arena.mjs?v=17'
+import {snapshot,start} from './match.mjs?v=17'
 const alphabet='ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const clean=s=>String(s||'').replace(/[^\p{L}\p{N} _.-]/gu,'').trim().slice(0,14)||'Runner'
 const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0
 const safe=(n,m)=>Number.isFinite(n)?clamp(n,-m,m):0
 function profile(p,id){return {id,name:clean(p.name),...weapons(p),optic:integer(p.optic,3),skin:integer(p.skin,5),finishes:Array.from({length:8},(_,j)=>integer(p.finishes?.[j]??p.skin,5))}}
-const prefix='riftrush-v5-'
+// Keep cached 140 m clients out of rooms using the new geometry and frames.
+const prefix='riftrush-v6-'
 function send(conn,msg){
  if(conn?.open)try{conn.send(msg)}catch{}
 }
@@ -68,7 +69,7 @@ export class Room{
     if(!m||this.closed)return
     if(!this.links.has(id)){
      if(m.t!=='hello'||!m.person)return
-     if(this.active||this.roster.length>=8){
+     if(this.active||this.roster.length>=maxPlayers){
       send(c,{t:'reject',msg:this.active?'Match in progress. Try again at results.':'Room full.'});setTimeout(()=>c.close(),500);return
      }
      this.links.set(id,link);let runner=profile(m.person,id)
@@ -147,7 +148,7 @@ export class Room{
   if(g.tick%60===0)for(const l of this.links.values()){l.ping=performance.now();send(l.c,{t:'ping',time:l.ping})}
   const round=this.round
   let data,legacy
-  for(const l of this.links.values()){
+  for(const [id,l] of this.links){
    const c=l.c
    if(g.over){
     send(c,{t:'state',round,state:snapshot(g),events})
@@ -155,9 +156,12 @@ export class Room{
    }
    if(l.packed){
     if(events.length)send(c,{t:'fx',round,events})
-    if(!skipFrame&&g.tick%2===0)latest(c,l.channel,data??=packFrame(g,round))
+    if(!skipFrame&&g.tick%2===0){
+     const frame=personalizedFrame(g)?packFrame(g,round,id):(data??=packFrame(g,round))
+     latest(c,l.channel,frame)
+    }
    }else if(g.tick%3===0&&!(c.dataChannel?.bufferedAmount>12000)){
-    // Friends with a cached copy can still join.
+    // Only used for peers without binary updates.
     send(c,{t:'state',round,state:legacy??=snapshot(g),events})
    }else if(events.length)send(c,{t:'fx',round,events})
   }
@@ -194,7 +198,7 @@ export class Room{
    this.round=m.round;this.active=true;this.pending=[];this.batch=[];this.frames=[];this.roster=m.roster
    this.held=false;this.jitter=0;this.arrival=null;this.correction=null
    m.state.players.forEach(p=>p.name=clean(p.name))
-   this.game=Object.assign(start(m.config,m.roster),m.state)
+   this.game=start(m.config,m.roster,m.state)
    this.clock=m.state.tick-3;this.cb.begin(this.game)
   }
   if(!this.active)return

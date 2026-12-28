@@ -1,9 +1,10 @@
-import {dt,knife,gear,weapons,ladder,family,sin,cos,hypot,clamp,arena,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=12'
+import {dt,knife,gear,weapons,ladder,family,sin,cos,hypot,clamp,arena,maxPlayers,guns,targets,empty,cast,sight,ray,move,angle,dist,order,inside} from './arena.mjs?v=17'
 const random=Math.random, pick=a=>a[Math.floor(random()*a.length)]
-const botNames=['Juno','Knox','Mako','Silva','Kite','Rei','Dune','Rook','Echo','Kuro','Nyx','Atlas']
+const botNames=['Juno','Knox','Mako','Silva','Kite','Rei','Dune','Rook','Echo','Kuro','Nyx','Atlas','Nova','Pax','Ember','Zane']
 const graphs=[]
 function graph(world){
- if(graphs[world.id])return graphs[world.id]
+ const cached=graphs[world.id]
+ if(cached?.radius===world.radius)return cached.navigate
  let nodes=[]
  for(let a of world.blocks)for(let x of [a.l-.68,a.r+.68])for(let z of [a.b-.68,a.t+.68]){
   if(Math.abs(x)<world.radius-.5&&Math.abs(z)<world.radius-.5&&!world.blocks.some(b=>inside(b,x,z,.5)))nodes.push({x,z,y:-.95})
@@ -31,7 +32,9 @@ function graph(world){
  const edges=nodes.map(()=>[])
  for(let i=0;i<nodes.length;i++)for(let j=0;j<i;j++){
   const a=nodes[i],b=nodes[j]
-  if(direct(a,b,.46)){
+  // A* can chain neighbouring corners. Long unobstructed stretches
+  // are skipped by the direct visibility check when following a route.
+  if((a.x-b.x)**2+(a.z-b.z)**2<=32**2&&direct(a,b,.46)){
    const length=dist(a,b)
    edges[i].push([j,length]);edges[j].push([i,length])
   }
@@ -65,27 +68,32 @@ function graph(world){
  function closest(a){
   let best=Infinity,m=-1
   for(let i=0;i<nodes.length;i++){
-   let n=nodes[i],d=dist(a,n)
+   const n=nodes[i],d=(a.x-n.x)**2+(a.z-n.z)**2
    if(d<best&&direct(a,n)){m=i;best=d}
   }
   return m
  }
- return graphs[world.id]=(a,b)=>{
+ const navigate=(a,b)=>{
   if(direct(a,b))return b
   let i=closest(a),j=closest(b)
   if(i<0||j<0)return b
   for(const node of route(i,j))if(direct(a,node))return node
   return nodes[i]
  }
+ graphs[world.id]={radius:world.radius,navigate}
+ return navigate
 }
-export function start(config,roster){
- const world=arena(config.map),team=config.mode===1||config.mode===2
+export function start(config,roster,state=null){
+ const n=Math.min(maxPlayers,Math.max(roster.length,Math.trunc(config.size)||0))
+ const world=arena(config.map,n),team=config.mode===1||config.mode===2
  const game={world,config,team,tick:-180,goal:targets[config.mode][config.length],limit:[150,240,360][config.length]*60,
   score:[0,0],zone:0,owner:-1,players:[],events:[],bombs:[],kits:world.pads.map(()=>0),over:false,winner:-1,
-  nav:graph(world),brains:new Map(),history:[]}
- let n=Math.min(8,Math.max(roster.length,config.size))
+  nav:null,brains:new Map(),history:[]}
+ // Guests use the host's exact initial positions and never simulate bots.
+ if(state)return Object.assign(game,state)
+ if(config.size)game.nav=graph(world)
  for(let j=0;j<n;j++){
-  let human=roster[j],kit=human?.kit??[0,1,2,0,3,1,0,2][j]
+  let human=roster[j],kit=human?.kit??[0,1,2,0,3,1,0,2,5,6,1,7,3,2,5,0][j]
   let p={id:human?.id??(10000+j),name:human?.name??botNames[j],bot:!human,team:team?j%2:j,
    finishes:human?.finishes,...weapons({kit,second:human?.second}),optic:human?.optic??0,skin:human?.skin??j%6,hold:0,k:0,d:0,streak:0,best:0,heads:0,damage:0,shots:0,hits:0,life:0,ack:0}
   spawn(game,p);game.players.push(p)
@@ -94,6 +102,7 @@ export function start(config,roster){
 }
 function spawn(g,p){
  let best=-Infinity,loc
+ const target=Math.min(39,g.world.radius*1.16)
  for(let [x,z] of g.world.spawns){
   const m={x,z,y:0}
   let nearest=Infinity,ally=Infinity,exposed=false
@@ -106,8 +115,14 @@ function spawn(g,p){
    }
   }
   // Prefer cover one short run from a fight, even in two-player rooms.
-  let score=Number.isFinite(nearest)?-Math.abs(nearest-39):-Math.abs(hypot(x,z)-32)
+  let score=Number.isFinite(nearest)?-Math.abs(nearest-target):-Math.abs(hypot(x,z)-Math.min(32,g.world.radius*.77))
   score-=Math.max(0,21-nearest)*3+Math.max(0,11-ally)*5+(exposed?16:0)
+  // Spread starting positions across the larger maps. Respawns favour
+  // getting back into combat, even after someone has left the room.
+  if(g.tick<0&&g.world.radius>=85){
+   const offset=Math.max(Math.abs(x),Math.abs(z))/g.world.radius
+   score+=offset*16+Math.min(ally,33)*.6
+  }
   score+=random()*9
   if(g.team&&Math.sign(z)!==(p.team?-1:1))score-=g.tick<0?150:12
   if(score>best){loc=m;best=score}

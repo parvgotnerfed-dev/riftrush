@@ -32,8 +32,9 @@ function range(id,layer){
 }
 
 // One indexed surface with baked light and atmospheric perspective.
-// The nearest skirt stays beyond all four corners of the 140 m arena.
-export function mountains(T,scene,id,mobile){
+// Keep the nearest foothills beyond all four corners even at 200 m.
+export function mountains(T,scene,id,mobile,radius){
+ const offset=Math.max(0,(radius-70)*Math.SQRT2)
  const ice=id===2,n=mobile?368:768,rows=mobile?8:15
  const count=n*(rows+1),xyz=new Float32Array(9*count),rgb=new Float32Array(xyz.length)
  const indices=new Uint16Array(n*rows*18)
@@ -45,7 +46,7 @@ export function mountains(T,scene,id,mobile){
    for(let j=0;j<=rows;j++){
     const [r,y]=sample(x,j/rows)
     const v=p/3,b=layer*count+((i+1)%n)*(rows+1)+j
-    xyz[p++]=r*Math.sin(a);xyz[p++]=y;xyz[p++]=r*Math.cos(a)
+    xyz[p++]=(r+offset)*Math.sin(a);xyz[p++]=y;xyz[p++]=(r+offset)*Math.cos(a)
     if(j===rows)continue
     indices[q++]=v;indices[q++]=v+1;indices[q++]=b
     indices[q++]=b;indices[q++]=v+1;indices[q++]=b+1

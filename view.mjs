@@ -1,4 +1,4 @@
-import {mountains} from './terrain.mjs?v=15'
+import {mountains} from './terrain.mjs?v=17'
 import {atmosphere} from './atmosphere.mjs?v=13'
 import {aidStation} from './supplies.mjs?v=13'
 import {sprite} from './effects.mjs?v=12'
@@ -7,7 +7,7 @@ import {group,mesh,flat,builder} from './geometry.mjs?v=12'
 import {weapon,runner,pose,animateFinish,prop,useHands,useProgress} from './models.mjs?v=13'
 export {weapon,runner}
 import {dashMotion,sideways,gestures} from './camera.mjs?v=12'
-import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=12'
+import {sight,knife,finishOf,family,colors,rng,guns,sin,cos,clamp,hypot} from './arena.mjs?v=17'
 const TAU=Math.PI*2,V=(...a)=>new T.Vector3(...a)
 const palettes=[
  {sky:'#4596d9',haze:'#ffe9c7',fog:'#f4d4b8',floor:'#c6b7a1',line:'#f8eee2',body:'#eadcca',dark:'#425365',trim:'#ff5724',alt:'#248ca2',rock:'#b46b4b',shadow:'#474969'},
@@ -40,7 +40,7 @@ function deck(world,pal,mobile){
   }
   for(let i=0;i<4;i++){
    c.rotate(Math.PI/2)
-   for(let lane of [22,46,R-2]){
+   for(let lane of [22,46,70].filter(n=>n<R-5).concat(R-2)){
     c.fillStyle=pal.line;c.fillRect(-lane,lane-.5,lane*2,.13)
     c.fillStyle=pal.trim;c.fillRect(-lane,lane-.3,lane*2,.22)
     for(let x=-lane;x<lane;x+=1)c.fillRect(x,lane+.22,.1,.4)
@@ -69,9 +69,9 @@ function scenery(scene,world,mobile){
  scene.background=new T.Color(p.haze)
  const sky=atmosphere(scene,m)
  const floor=plane(scene,deck(world,p,mobile),R*2,R*2,0,0,0);floor.rotation.x=-Math.PI/2
- if(!night)mountains(T,scene,m,mobile)
+ if(!night)mountains(T,scene,m,mobile,R)
  else for(let i=0;i<92;i+=mobile?3:1){
-  let a=TAU*i/92,d=R*1.55+5+rnd()*24,x=sin(a)*d,z=cos(a)*d,h=6+rnd()*24,r=4+rnd()*9
+  let a=TAU*i/92,d=R*1.55+9+rnd()*24,x=sin(a)*d,z=cos(a)*d,h=6+rnd()*24,r=4+rnd()*9
    box(p.rock,x,h/2,z,r,h,r)
    for(let j=0;j<8;j+=mobile?3:1)box(j%3?p.alt:p.trim,x,h*rnd(),z-Math.sign(z)*(r/2+.02),r*.84,.12,.12,0,0,0,true)
    box(p.dark,x,h,z,.17,7,.17)
@@ -90,7 +90,8 @@ function scenery(scene,world,mobile){
  }
  for(let i=0;i<4;i++){
   let a=TAU*i/4,u=sin(a),v=cos(a),col=i%2?p.alt:p.trim
-  for(let j=-63;j<=63;j+=9){
+  const span=9*Math.floor((R-2)/9)
+  for(let j=-span;j<=span;j+=9){
    let x=u*R+v*j,z=v*R-u*j
    box(p.dark,x,2.38,z,.32,4.8,.43,0,a)
    box(p.body,x+u*2,3,z+v*2,4,5+rnd()*4,2,0,a)
@@ -218,7 +219,7 @@ export class View{
  constructor(canvas){
   this.r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
   this.r.autoClear=false;this.scale=1;this.w=0;this.weaponCache=new Map()
-  this.camera=new T.PerspectiveCamera(74,1,.042,350)
+  this.camera=new T.PerspectiveCamera(74,1,.042,440)
   this.handCam=new T.PerspectiveCamera(64,1,.027,6)
   this.hands=new T.Scene()
   this.hands.add(new T.HemisphereLight('#ffffff','#b4afc4',1.88))
@@ -257,7 +258,7 @@ export class View{
   })
   this.ring=mesh(this.scene,new T.CylinderGeometry(3.6,3.6,.36,56,1,true),flat('#ffec94',{transparent:true,opacity:.65,side:T.DoubleSide}))
   this.ring.visible=g.config.mode===2
-  this.orbs=Array.from({length:8},()=>{
+  this.orbs=Array.from({length:g.players.length},()=>{
    let o=mesh(this.scene,new T.SphereGeometry(.155,16,12),new T.MeshLambertMaterial({color:'#474939'}))
    mesh(o,new T.CylinderGeometry(.064,.081,.08,8),flat('#232a36'),0,.15,0)
    mesh(o,new T.CylinderGeometry(.158,.158,.052,12),flat('#ff5514'))

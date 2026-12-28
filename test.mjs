@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import {start,step,snapshot} from './match.mjs'
 import {arena,key,empty,ray,guns,inside,rng,move} from './arena.mjs'
 import {Room} from './rooms.mjs'
 Math.random=rng(746521)
+const {start,step,snapshot}=await import('./match.mjs')
 const config={map:0,mode:0,length:0,diff:1,size:2}
 const humans=[0,1].map(id=>({id,kit:0,skin:0,name:'P'+id,optic:1}))
 for(let w=0;w<guns.length;w++){
@@ -25,7 +25,8 @@ console.log('All weapon damage, magazine, head hitbox and reload checks passed')
  run(key.drink,64);assert(p.boost>8);assert.equal(p.drink,0)
  run(key.dash,3);assert(p.burst>0);run(key.jump,3);assert(p.y>0)
  run(0,585);assert.equal(p.boost,0)
- p.hp=24;p.last=g.tick;[p.x,p.z]=g.world.pads[0];run(0,1);assert.equal(p.hp,72);assert(g.kits[0]>0)
+ // A dash in the duel layout may already have collected this pickup.
+ g.kits[0]=0;p.hp=24;p.last=g.tick;[p.x,p.z]=g.world.pads[0];run(0,1);assert.equal(p.hp,72);assert(g.kits[0]>0)
  run(key.grenade,95);assert(g.events.some(e=>e[0]==='blast'))
  console.log('Medkit, boost, dash, jump, pickups and grenades passed')
 }
@@ -68,6 +69,59 @@ console.log('All weapon damage, magazine, head hitbox and reload checks passed')
  for(let i=0;i<14;i++)move(wall,p,{...empty(),x:1,z:1,act:key.dash})
  assert(Math.abs(p.x-1.62)<.001&&p.z<-4.9)
  console.log('Dash distance, direction, cooldown, motion preference and wall slide passed')
+}
+// Check every headcount, including odd private rooms. Flood the walkable
+// floor at half-metre intervals so no marker is cut off by a ring of cover.
+for(let map=0;map<4;map++){
+ let previous=0
+ for(let count=2;count<=16;count++){
+  const w=arena(map,count),r=w.radius
+  assert(r>previous);previous=r
+  if(count%2===0)assert.equal(2*r,[50,80,110,140,155,170,185,200][count/2-1])
+  assert.equal(w.blocks.filter(a=>a.k==='edge').length,4)
+  assert(w.spawns.length>=count&&w.zones.length>=3&&w.pads.length>=2)
+  const n=4*r+1,cells=new Uint8Array(n*n),queue=new Int32Array(n*n)
+  const ix=x=>Math.round((x+r)*2)
+  for(const a of w.blocks){
+   if(a.k!=='edge')assert(Math.max(Math.abs(a.x)+a.w/2,Math.abs(a.z)+a.d/2)<r-.5)
+   for(let j=Math.max(0,ix(a.b)-1);j<=Math.min(n-1,ix(a.t)+1);j++){
+    for(let i=Math.max(0,ix(a.l)-1);i<=Math.min(n-1,ix(a.r)+1);i++)
+     if(inside(a,i*.5-r,j*.5-r,.38))cells[j*n+i]=1
+   }
+  }
+  let end=0
+  const visit=k=>{if(cells[k]===0){cells[k]=2;queue[end++]=k}}
+  visit(ix(0)*n+ix(0))
+  for(let i=0;i<end;i++){
+   const k=queue[i];visit(k+1);visit(k-1);visit(k+n);visit(k-n)
+  }
+  for(const [x,z] of [...w.spawns,...w.zones,...w.pads]){
+   assert(!w.blocks.some(a=>inside(a,x,z,.65)),[map,count,x,z].join(','))
+   assert.equal(cells[ix(z)*n+ix(x)],2,[map,count,x,z].join(','))
+  }
+ }
+}
+console.log('All 60 arena sizes and layouts have reachable spawns, pickups and objectives')
+{
+ const {matchRules,setup}=await import('./ui.mjs')
+ const c={...config,mode:1,size:16},g=start(c,humans)
+ assert.equal(g.players.length,16);assert.equal(g.world.radius,100)
+ assert.equal(g.players.filter(p=>p.team===0).length,8)
+ assert.equal(g.players.filter(p=>p.bot).length,14)
+ assert(g.players.every(p=>p.name&&guns[p.kit]))
+ assert.equal(new Set(g.players.map(p=>p.x+','+p.z)).size,16)
+ assert(matchRules(c,true).includes('8 v 8'))
+ assert(setup(c,false).includes('200 × 200 m'))
+ const small=start({...c,size:2},humans)
+ assert.equal(small.world.radius,25);assert.notEqual(g.nav,small.nav)
+ const larger=start({...c,size:4},Array.from({length:12},(_,id)=>({...humans[0],id})))
+ assert.equal(larger.world.radius,85);assert(larger.players.every(p=>!p.bot))
+ const bots=start({...c,map:3,size:16},[])
+ bots.tick=0
+ for(let i=0;i<600;i++){step(bots);bots.events=[]}
+ assert(bots.players.some(p=>p.damage>0))
+ assert(bots.players.every(p=>Math.max(Math.abs(p.x),Math.abs(p.z))<100))
+ console.log('Duel, team fill, roster priority and 16-bot simulation passed')
 }
 for(let map=0;map<4;map++){
  let world=arena(map)
